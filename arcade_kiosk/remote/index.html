@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1a1c1b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<title>MisterOperator Remote</title>
+<style>
+:root {
+  --bg: #121413; --panel: #1c1f1e; --panel2: #242826; --line: #343a37;
+  --text: #eef2f0; --dim: #95a09a; --green: #289655; --green2: #5fc882; --pink: #ff8fa3;
+  --danger: #e5484d; --radius: 16px;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body { padding: env(safe-area-inset-top) 0 calc(env(safe-area-inset-bottom) + 24px); overflow-x: hidden; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; }
+input, select { font: inherit; color: var(--text); }
+.hidden { display: none !important; }
+.wrap { max-width: 560px; margin: 0 auto; padding: 0 16px; }
+
+/* top bar */
+header { position: sticky; top: 0; z-index: 5; background: rgba(18,20,19,0.92); backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--line); }
+header .wrap { display: flex; align-items: center; gap: 10px; height: 56px; }
+header img { width: 32px; height: 32px; }
+header h1 { font-size: 17px; margin: 0; font-weight: 750; letter-spacing: .2px; flex: 1; }
+header h1 span { color: var(--green2); }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: var(--dim); }
+.dot.on { background: var(--green2); box-shadow: 0 0 0 4px rgba(95,200,130,.18); }
+
+/* cards */
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-top: 14px; }
+.label { font-size: 12px; text-transform: uppercase; letter-spacing: 1.2px; color: var(--dim); font-weight: 650; }
+.now { display: flex; gap: 14px; align-items: center; }
+.now .art { width: 80px; height: 60px; border-radius: 10px; background: var(--panel2) center/cover; flex: none; }
+.now .t { font-size: 20px; font-weight: 750; line-height: 1.2; margin-top: 2px; word-break: break-word; }
+.now .s { color: var(--dim); font-size: 14px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px;
+  border-radius: 12px; background: var(--panel2); border: 1px solid var(--line); font-weight: 650; }
+.btn:active { transform: scale(.98); }
+.btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+.btn.danger { background: transparent; border-color: var(--danger); color: #ff8e91; }
+.btn.wide { width: 100%; margin-top: 14px; }
+.btn:disabled { opacity: .4; }
+
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.row2 .card { padding: 14px 12px; min-width: 0; }
+.stepper { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 10px; }
+.stepper .v { font-size: 28px; font-weight: 800; min-width: 48px; text-align: center; font-variant-numeric: tabular-nums; }
+.round { width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--panel2); border: 1px solid var(--line);
+  font-size: 24px; font-weight: 700; display: grid; place-items: center; }
+.round:active { background: var(--green); }
+.vol-bars { display: flex; gap: 2px; align-items: flex-end; height: 28px; min-width: 0; }
+.vol-bars i { width: 5px; border-radius: 2px; background: var(--line); }
+.vol-bars i.on { background: var(--green2); }
+.mute { margin-top: 10px; width: 100%; min-height: 40px; border-radius: 10px; background: transparent;
+  border: 1px solid var(--line); color: var(--dim); font-size: 14px; font-weight: 600; }
+.mute.on { border-color: var(--pink); color: var(--pink); }
+
+/* games */
+.search { display: flex; gap: 10px; margin-top: 12px; }
+.search input { flex: 1; min-width: 0; height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); padding: 0 14px; }
+.search select { width: 40%; height: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel2); padding: 0 10px; }
+.list { margin-top: 8px; }
+.game { display: flex; gap: 12px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line); width: 100%; text-align: left; background: none; }
+.game:last-child { border-bottom: 0; }
+.game .th { width: 56px; height: 42px; border-radius: 8px; background: var(--panel2) center/cover; flex: none;
+  display: grid; place-items: center; color: var(--green2); font-weight: 800; font-size: 18px; }
+.game .n { font-weight: 650; }
+.game .m { color: var(--dim); font-size: 13px; }
+.game .p { margin-left: auto; color: var(--dim); font-size: 12px; text-align: right; flex: none; }
+.game.playing .n { color: var(--green2); }
+.more { color: var(--dim); text-align: center; padding: 12px; font-size: 14px; }
+
+.grid3 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 12px; }
+
+/* sheet */
+.scrim { position: fixed; inset: 0; background: rgba(0,0,0,.55); z-index: 20; display: flex; align-items: flex-end; }
+.sheet { width: 100%; max-width: 560px; margin: 0 auto; background: var(--panel); border-radius: 22px 22px 0 0; padding: 20px 16px calc(env(safe-area-inset-bottom) + 20px);
+  border: 1px solid var(--line); animation: up .18s ease-out; }
+@keyframes up { from { transform: translateY(40px); opacity: 0; } }
+.sheet .big { width: 100%; aspect-ratio: 4/3; border-radius: 14px; background: var(--panel2) center/cover; display: grid; place-items: center;
+  font-size: 64px; font-weight: 800; color: var(--green2); }
+.sheet h2 { margin: 14px 0 2px; font-size: 22px; }
+.sheet .m { color: var(--dim); }
+.sheet .acts { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; margin-top: 16px; }
+
+/* login */
+.login { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; }
+.login img { width: 150px; }
+.login h2 { margin: 12px 0 4px; }
+.login p { color: var(--dim); margin: 0 0 18px; max-width: 300px; }
+.pin { width: 220px; height: 60px; text-align: center; font-size: 30px; letter-spacing: 10px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--panel2); font-variant-numeric: tabular-nums; }
+.err { color: #ff8e91; min-height: 22px; margin-top: 10px; font-size: 14px; }
+
+.toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 20px); transform: translateX(-50%);
+  background: #2c3330; border: 1px solid var(--line); padding: 12px 18px; border-radius: 12px; z-index: 30;
+  max-width: calc(100% - 32px); box-shadow: 0 8px 24px rgba(0,0,0,.4); font-weight: 600; }
+.toast.bad { border-color: var(--danger); }
+.foot { color: var(--dim); text-align: center; font-size: 12px; margin-top: 22px; }
+</style>
+</head>
+<body>
+
+<!-- sign in -->
+<section id="login" class="login hidden">
+  <img src="mascot.svg" alt="Ope-chan">
+  <h2>MisterOperator Remote</h2>
+  <p>Enter the PIN shown under <b>REMOTE CONTROL</b> in the cabinet's operator menu.</p>
+  <form id="pinform">
+    <input id="pin" class="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="······" aria-label="PIN">
+    <div class="err" id="pinerr"></div>
+    <button class="btn primary" style="width:220px">Connect</button>
+  </form>
+</section>
+
+<!-- the remote -->
+<section id="app" class="hidden">
+  <header><div class="wrap">
+    <img src="icon.svg" alt="">
+    <h1>Mister<span>Operator</span></h1>
+    <div class="dot" id="dot" title="Connection"></div>
+  </div></header>
+
+  <div class="wrap">
+    <div class="card">
+      <div class="label" id="modeLabel">Cabinet</div>
+      <div class="now">
+        <div class="art" id="nowArt"></div>
+        <div>
+          <div class="t" id="nowTitle">…</div>
+          <div class="s" id="nowSub"></div>
+        </div>
+      </div>
+      <button class="btn danger wide hidden" id="quitBtn">Quit game</button>
+    </div>
+
+    <div class="row2">
+      <div class="card">
+        <div class="label">Credits</div>
+        <div class="stepper">
+          <button class="round" data-credit="-1" aria-label="Remove a credit">−</button>
+          <div class="v" id="credits">0</div>
+          <button class="round" data-credit="1" aria-label="Add a credit">+</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="label">Volume</div>
+        <div class="stepper">
+          <button class="round" data-vol="-1" aria-label="Quieter">−</button>
+          <div class="vol-bars" id="volBars"></div>
+          <button class="round" data-vol="1" aria-label="Louder">+</button>
+        </div>
+        <button class="mute" id="muteBtn">Mute</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="label">Games</div>
+      <div class="search">
+        <input id="q" type="search" placeholder="Search games" autocomplete="off">
+        <select id="genre"><option value="">All genres</option></select>
+      </div>
+      <div class="list" id="list"></div>
+    </div>
+
+    <div class="card">
+      <div class="label">Cabinet</div>
+      <div class="grid3">
+        <button class="btn" id="lockBtn">Lock</button>
+        <button class="btn" id="demoBtn">Start demo</button>
+        <button class="btn" id="rescanBtn">Rescan games</button>
+        <button class="btn danger" id="rebootBtn">Reboot</button>
+      </div>
+    </div>
+    <div class="foot"><span id="ver"></span> · <a href="#" id="signout" style="color:inherit">Sign out</a></div>
+  </div>
+</section>
+
+<div id="sheet" class="scrim hidden"><div class="sheet" id="sheetBody"></div></div>
+<div id="toast" class="toast hidden"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let status = {}, games = [], gamesTag = "", shown = 120, pollTimer = null, online = false;
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  if (r.status === 401) { showLogin(); throw new Error("signed out"); }
+  return r;
+}
+
+function toast(msg, bad) {
+  const t = $("toast");
+  t.textContent = msg; t.className = "toast" + (bad ? " bad" : "");
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add("hidden"), 2600);
+}
+
+async function act(action, extra) {
+  try {
+    const r = await api("/api/action", Object.assign({ action }, extra || {}));
+    const j = await r.json();
+    if (j.message) toast(j.message, !j.ok);
+    pollSoon();
+    return j.ok;
+  } catch (e) { if (e.message !== "signed out") toast("No connection to the cabinet", true); return false; }
+}
+
+/* ---------- sign in ---------- */
+function showLogin() {
+  stopPolling();
+  $("app").classList.add("hidden"); $("login").classList.remove("hidden");
+  setTimeout(() => $("pin").focus(), 50);
+}
+async function login(pin) {
+  const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.ok) { $("pinerr").textContent = ""; startApp(); return true; }
+  $("pinerr").textContent = j.error || "Couldn't sign in"; return false;
+}
+$("pinform").addEventListener("submit", (e) => { e.preventDefault(); login($("pin").value); });
+
+/* ---------- status ---------- */
+const MODE = {
+  game: "Now playing", attract: "Demo", launcher: "Game list", operator: "Operator menu",
+  unlocked: "Unlocked", wait: "Starting", returning: "Returning to the list"
+};
+function render() {
+  const s = status;
+  $("modeLabel").textContent = MODE[s.mode] || "Cabinet";
+  const g = s.game;
+  if (g) {
+    $("nowTitle").textContent = g.label;
+    $("nowSub").textContent = [g.year, g.maker].filter(Boolean).join(" · ");
+    $("nowArt").style.backgroundImage = g.art ? `url(/api/art?id=${g.id})` : "";
+  } else {
+    $("nowTitle").textContent = s.mode === "launcher" ? (s.title || "Choose a game") :
+      s.mode === "operator" ? "Operator menu open" : s.mode === "unlocked" ? "MiSTer menu" : "…";
+    $("nowSub").textContent = s.single_game ? "Single game: " + s.single_game : (s.locked ? "Locked" : "Unlocked");
+    $("nowArt").style.backgroundImage = "";
+  }
+  $("quitBtn").classList.toggle("hidden", !(s.mode === "game" || s.mode === "attract"));
+  $("quitBtn").textContent = s.mode === "attract" ? "Stop demo" : "Quit game";
+  $("credits").textContent = s.credits ?? 0;
+  const v = s.volume || {};
+  const bars = $("volBars"); bars.innerHTML = "";
+  for (let i = 0; i < 7; i++) {
+    const b = document.createElement("i");
+    b.style.height = (8 + i * 3) + "px";
+    if (!v.muted && v.level != null && i < v.level) b.className = "on";
+    bars.appendChild(b);
+  }
+  $("muteBtn").textContent = v.muted ? "Muted · tap to unmute" : "Mute";
+  $("muteBtn").classList.toggle("on", !!v.muted);
+  $("lockBtn").textContent = s.locked ? "Unlock" : "Lock";
+  $("demoBtn").disabled = s.mode !== "launcher";
+  $("ver").textContent = "MisterOperator " + (s.version || "");
+  document.querySelectorAll(".game").forEach((el) => el.classList.toggle("playing", g && +el.dataset.id === g.id));
+  if (s.games_tag && s.games_tag !== gamesTag) loadGames();
+}
+
+async function poll() {
+  try {
+    const r = await api("/api/status");
+    status = await r.json(); online = true; render();
+  } catch (e) { online = false; }
+  $("dot").classList.toggle("on", online);
+}
+function startPolling() { stopPolling(); poll(); pollTimer = setInterval(() => { if (!document.hidden) poll(); }, 2000); }
+function stopPolling() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
+function pollSoon() { setTimeout(poll, 400); setTimeout(poll, 1500); }
+document.addEventListener("visibilitychange", () => { if (!document.hidden && pollTimer) poll(); });
+
+/* ---------- games ---------- */
+async function loadGames() {
+  const r = await api("/api/games");
+  const j = await r.json();
+  games = j.games || []; gamesTag = r.headers.get("ETag") || status.games_tag || "";
+  const sel = $("genre"), cur = sel.value;
+  const genres = [...new Set(games.map((g) => g.genre).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">All genres</option>' + genres.map((x) => `<option>${esc(x)}</option>`).join("");
+  sel.value = genres.includes(cur) ? cur : "";
+  drawList();
+}
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+function filtered() {
+  const q = $("q").value.trim().toLowerCase(), gen = $("genre").value;
+  return games.filter((g) => (!gen || g.genre === gen) &&
+    (!q || g.label.toLowerCase().includes(q) || (g.maker || "").toLowerCase().includes(q) || (g.year || "").includes(q)));
+}
+function drawList() {
+  const list = filtered(), box = $("list");
+  box.innerHTML = list.slice(0, shown).map((g) => `
+    <button class="game${status.game && status.game.id === g.id ? " playing" : ""}" data-id="${g.id}">
+      <div class="th" ${g.art ? `style="background-image:url(/api/art?id=${g.id})"` : ""}>${g.art ? "" : esc(g.label[0] || "?")}</div>
+      <div><div class="n">${esc(g.label)}</div><div class="m">${esc([g.year, g.maker, g.genre].filter(Boolean).join(" · "))}</div></div>
+      <div class="p">${g.plays ? g.plays + " play" + (g.plays === 1 ? "" : "s") : ""}${g.vertical ? "<br>TATE" : ""}</div>
+    </button>`).join("") + (list.length > shown ? `<div class="more"><button class="btn" id="moreBtn">Show more (${list.length - shown})</button></div>` :
+    list.length ? "" : '<div class="more">No games match</div>');
+  const more = $("moreBtn"); if (more) more.onclick = () => { shown += 200; drawList(); };
+}
+$("q").addEventListener("input", () => { shown = 120; drawList(); });
+$("genre").addEventListener("change", () => { shown = 120; drawList(); });
+$("list").addEventListener("click", (e) => {
+  const b = e.target.closest(".game"); if (!b) return;
+  const g = games.find((x) => x.id === +b.dataset.id); if (g) openGame(g);
+});
+
+/* ---------- sheet ---------- */
+function openSheet(html) { $("sheetBody").innerHTML = html; $("sheet").classList.remove("hidden"); }
+function closeSheet() { $("sheet").classList.add("hidden"); }
+$("sheet").addEventListener("click", (e) => { if (e.target.id === "sheet") closeSheet(); });
+function openGame(g) {
+  const busy = status.mode === "game" || status.mode === "attract";
+  openSheet(`
+    <div class="big" ${g.art ? `style="background-image:url(/api/art?id=${g.id})"` : ""}>${g.art ? "" : esc(g.label[0] || "?")}</div>
+    <h2>${esc(g.label)}</h2>
+    <div class="m">${esc([g.year, g.maker, g.genre, g.vertical ? "Vertical (TATE)" : ""].filter(Boolean).join(" · "))}</div>
+    <div class="acts">
+      <button class="btn" id="cancelBtn">Cancel</button>
+      <button class="btn primary" id="playBtn">${busy ? "Quit and play" : "Play now"}</button>
+    </div>`);
+  $("cancelBtn").onclick = closeSheet;
+  $("playBtn").onclick = async () => { closeSheet(); await act("launch", { id: g.id }); };
+}
+function confirmSheet(title, text, label, fn) {
+  openSheet(`<h2>${esc(title)}</h2><div class="m">${esc(text)}</div>
+    <div class="acts"><button class="btn" id="cancelBtn">Cancel</button><button class="btn danger" id="okBtn">${esc(label)}</button></div>`);
+  $("cancelBtn").onclick = closeSheet;
+  $("okBtn").onclick = () => { closeSheet(); fn(); };
+}
+
+/* ---------- controls ---------- */
+$("quitBtn").onclick = () => act("quit");
+document.querySelectorAll("[data-credit]").forEach((b) => b.onclick = () => act("credit", { delta: +b.dataset.credit }));
+document.querySelectorAll("[data-vol]").forEach((b) => b.onclick = () => act("volume", { delta: +b.dataset.vol }));
+$("muteBtn").onclick = () => act("mute");
+$("lockBtn").onclick = () => status.locked
+  ? confirmSheet("Unlock the cabinet?", "Any game is quit and the operator menu opens on the cabinet.", "Unlock", () => act("unlock"))
+  : act("lock");
+$("demoBtn").onclick = () => act("attract");
+$("rescanBtn").onclick = () => act("rescan");
+$("rebootBtn").onclick = () => confirmSheet("Reboot the MiSTer?", "Any game is quit. The cabinet is back in about a minute.", "Reboot", () => act("reboot", { confirm: true }));
+$("signout").onclick = async (e) => { e.preventDefault(); await fetch("/api/logout", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }); showLogin(); };
+
+async function startApp() {
+  $("login").classList.add("hidden"); $("app").classList.remove("hidden");
+  startPolling();
+  try { await loadGames(); } catch (e) {}
+}
+
+/* ---------- start ---------- */
+(async () => {
+  const pin = new URLSearchParams(location.search).get("pin");
+  if (pin) history.replaceState(null, "", "/");          // don't keep the PIN in the address bar
+  const r = await fetch("/api/session").then((x) => x.json()).catch(() => ({}));
+  if (r.signed_in) return startApp();
+  if (pin && await login(pin)) return;
+  showLogin();
+})();
+</script>
+</body>
+</html>

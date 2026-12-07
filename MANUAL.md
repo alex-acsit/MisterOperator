@@ -1,6 +1,6 @@
 # MisterOperator manual
 
-Version 2.5.2. MisterOperator turns a MiSTer FPGA into a locked-down, arcade-only cabinet:
+Version 2.6. MisterOperator turns a MiSTer FPGA into a locked-down, arcade-only cabinet:
 players see a game list and one MENU button that always brings them back to it, and the
 operator gets a hidden OPERATOR button that opens a service menu in the same look.
 
@@ -214,6 +214,7 @@ Every change is saved to `kiosk.ini` at once and keeps its comments.
 | **Single game** | Locks the cabinet to one game (see [4.6](#46-single-game-mode)). Shows OFF or the game. |
 | **Controller setup** | Sets up a controller, one press per control (see [4.7](#47-controller-setup)). |
 | **Wi-Fi** | Connects to a Wi-Fi network, password typed with the stick (see [4.8](#48-wi-fi)). Shows the current network, NOT CONNECTED or NO ADAPTER. |
+| **Remote control** | The web remote for a phone (see [4.9](#49-remote-control)). Left/right turns it on or off; Button 1 shows the address, PIN and QR code. |
 | **Monitor test** | Full-screen test patterns for adjusting the monitor (see [4.5](#45-monitor-and-input-tests)). |
 | **Input test** | Shows every button and stick as it's pressed (see [4.5](#45-monitor-and-input-tests)). |
 | **View log** | The end of `/tmp/arcadekiosk.log`. Up/down scrolls, left/right pages. |
@@ -335,6 +336,38 @@ CONNECTED with the MiSTer's address, or NOT CONNECTED (usually a wrong password)
 
 `wifi_country` in `kiosk.ini` adds a country code to the file if it has none, so the
 adapter can use all of that country's channels.
+
+### 4.9 Remote control
+
+The kiosk can serve a **remote-control page** to any phone, tablet or computer on the same
+network as the MiSTer (Ethernet or Wi-Fi). It's off until you turn it on: highlight
+**Remote control** and press left or right, or press Button 1 and then Button 1 again.
+
+The **Remote control** page then shows a QR code, the address
+(`http://<MiSTer's address>:8080/`) and a 6-digit PIN. Scan the code with the phone's
+camera (it signs in by itself), or open the address and type the PIN. The phone stays
+signed in for 30 days; add the page to the home screen and it opens like an app.
+
+On the phone:
+
+- **Now playing**: the game (or demo) on the cabinet, with **Quit game**.
+- **Credits**: add or take away free credits, as **Credits** in the operator menu does.
+- **Volume**: up, down, mute.
+- **Games**: every game on the list, with box art, search and a genre filter. Tap one, then
+  **Play now**. If a game is already running it's quit first (**Quit and play**). Games
+  only start while the cabinet is locked.
+- **Cabinet**: **Unlock** (the operator menu opens on the cabinet), **Lock**, **Start demo**,
+  **Rescan games** and **Reboot** (asks first).
+
+The phone only asks; the kiosk does each thing exactly as if the buttons had been pressed,
+so the cabinet's screen, NVRAM saving, coins and single-game mode all behave as usual.
+
+**Safety.** Only devices on the same network can reach the page, and only with the PIN.
+After five wrong PINs from one device, it has to wait a minute. On the **Remote control**
+page, Button 1 twice makes a **new PIN** and signs every phone out; Button 4 turns the
+remote off. To choose the PIN yourself, set `remote_pin` in `kiosk.ini` (4 to 8 digits).
+The page uses plain HTTP, like most home and bar gear, so don't make it reachable from the
+internet (no port forwarding).
 
 ## 5. Features in detail
 
@@ -547,6 +580,9 @@ starting with `;` are comments, and so is anything after a `;` on a line. Restar
 | Setting | Default | |
 |---|---|---|
 | `screen` | `yoko` | `tate_cw` / `tate_ccw` for a vertical monitor |
+| `remote` | `0` | `1` = the web remote is on (**Remote control** in the operator menu) |
+| `remote_port` | `8080` | Port of the remote-control page |
+| `remote_pin` | blank | PIN for the remote, 4 to 8 digits; blank = the kiosk makes one up |
 | `wifi_country` | blank | Country code (`AU`, `US` ...) for `wpa_supplicant.conf` if it has none |
 | `single_game` | blank | Lock the cabinet to this game (path of an `.mra`/`.mgl`) |
 | `dir_keys` | blank | Extra keys that move the list, e.g. `KEY_R:up` (set by **Controller setup**) |
@@ -658,7 +694,8 @@ Over SSH (`root` / `1` by default), `python3 /media/fat/arcade_kiosk/arcadekiosk
 
 | Path | |
 |---|---|
-| `arcade_kiosk/arcadekiosk.py`, `font8x8.py`, `monitor_test.py`, `wifi.py` | The kiosk (`monitor_test.py`: test patterns, input test; `wifi.py`: Wi-Fi setup) |
+| `arcade_kiosk/arcadekiosk.py`, `font8x8.py`, `monitor_test.py`, `wifi.py`, `remote.py` | The kiosk (`monitor_test.py`: test patterns, input test; `wifi.py`: Wi-Fi setup; `remote.py`: web remote) |
+| `arcade_kiosk/remote/` | The remote-control page (`index.html`) and its icons |
 | `arcade_kiosk/kiosk.ini` | Settings |
 | `arcade_kiosk/state.json` | Lock state, credits, play counts, last game played |
 | `arcade_kiosk/run.sh` | Starts the kiosk at boot and restarts it if it stops |
@@ -708,6 +745,8 @@ Everything is written to `/tmp/arcadekiosk.log` (also readable in **View log**).
 | A button or stick seems dead | **Input test** shows whether the kiosk sees it, and its code name. |
 | A button does the wrong thing in games | Run **Controller setup** for that controller. |
 | **Wi-Fi** shows NO ADAPTER | The MiSTer has no Wi-Fi adapter it can use. Plug in a supported USB adapter and reboot. |
+| The phone can't open the remote page | Check the phone is on the same network as the MiSTer (not mobile data or a guest network that keeps devices apart), and use the address on the **Remote control** page. |
+| **Remote control** says COULD NOT START | Another program is using port 8080: set `remote_port` to another number (8081, say) and turn it on again. |
 | **Wi-Fi** says NOT CONNECTED | Usually a wrong password: choose the network and type it again. If it keeps failing, check the network is WPA/WPA2 and in range. |
 | The cabinet keeps starting the same game | **Single game** is on. Hold OPERATOR, set **Single game** to OFF. |
 | A new version misbehaves | `--rollback`, or copy a folder from `arcade_kiosk/backup/` back. |
@@ -731,6 +770,7 @@ Everything is written to `/tmp/arcadekiosk.log` (also readable in **View log**).
 
 | Version | Date | Changes |
 |---|---|---|
+| 2.6 | 2026-12-07 | **Remote control**: a web page for a phone on the same network (now playing, quit, credits, volume, choose and start a game, lock/unlock, demo, rescan, reboot), with a PIN and a QR code to scan in the operator menu. |
 | 2.5.2 | 2026-11-15 | Printable manual (`MisterOperator_Manual.pdf`, also in the release zip), new logo, and Ope-chan the mascot. |
 | 2.5.1 | 2026-11-15 | Panel shown as 1 2 3 on the top row and 4 5 6 underneath (controller setup picture and docs). |
 | 2.5 | 2026-11-15 | **Wi-Fi** in the operator menu: scan, choose a network and type its password with the stick on an on-screen keyboard. `wifi_country` setting. |

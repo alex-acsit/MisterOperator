@@ -68,8 +68,9 @@ sys.path.insert(0, HERE)
 from font8x8 import FONT  # noqa: E402
 import monitor_test  # noqa: E402
 import wifi  # noqa: E402
+import remote  # noqa: E402
 
-VERSION = "2.5.2"
+VERSION = "2.6"
 
 CONFIG_PATH = os.path.join(HERE, "kiosk.ini")
 STATE_PATH = os.path.join(HERE, "state.json")
@@ -313,6 +314,9 @@ DEFAULTS = {
     "dir_keys": "",
     "single_game": "",
     "wifi_country": "",
+    "remote": "0",
+    "remote_port": "8080",
+    "remote_pin": "",
 }
 
 
@@ -1324,7 +1328,7 @@ class OperatorView:
         self.overlay = None
         self.credits = 0
         self.lines = []              # rows of the current sub-page
-        self.volume = read_volume()
+        self.k.volume = read_volume()
         self.release = None          # newer release found by UPDATE KIOSK
         self.patterns = None         # monitor test patterns (page "patterns")
         self.inputs = None           # input tester (page "inputs")
@@ -1402,6 +1406,7 @@ class OperatorView:
             ("RESCAN GAMES", lambda: "", None, self.rescan),
             ("SINGLE GAME", self.single_text, None, lambda: self.open_page("single")),
             ("WI-FI", lambda: self.wifi_text, None, lambda: self.open_page("wifi")),
+            ("REMOTE CONTROL", self.remote_text, self.toggle_remote, lambda: self.open_page("remote")),
             ("CONTROLLER SETUP", lambda: ">", None, lambda: self.open_page("controls")),
             ("MONITOR TEST", lambda: ">", None, lambda: self.open_page("patterns")),
             ("INPUT TEST", lambda: ">", None, lambda: self.open_page("inputs")),
@@ -1420,21 +1425,12 @@ class OperatorView:
             return "?"
         return "MUTE" if muted else "%d" % level
 
+    @property
+    def volume(self):
+        return self.k.volume
+
     def change_volume(self, d):
-        level, muted = self.volume
-        if level is None:
-            level, muted = 7, False
-        if muted:
-            if d > 0:
-                muted = False
-                mister_cmd("volume unmute")
-        elif d < 0 and level == 0:
-            muted = True
-            mister_cmd("volume mute")
-        else:
-            level = max(0, min(7, level + d))
-            mister_cmd("volume %d" % level)
-        self.volume = (level, muted)
+        self.k.volume_step(d)
 
     def change_credits(self, d):
         self.k.adjust_credits(d)
@@ -1501,6 +1497,72 @@ class OperatorView:
     def hidden(self):
         return _genre_set(self.cfg.get("hidden_genres", ""))
 
+    def draw_remote(self, c):
+        """REMOTE CONTROL page: the address, the PIN and a QR code to scan."""
+        k = self.k
+        c.fill(0, 0, c.w, c.h, BG)
+        c.text(8, 5, "REMOTE", AMBER, BG, scale=2)
+        c.fill(0, 24, c.w, 2, ACCENT)
+        chars = (c.w - 16) // 8
+        fy = c.h - 14
+        if not flag(self.cfg, "remote"):
+            c.text(8, 40, "CONTROL THE CABINET FROM A", TEXT, BG, max_chars=chars)
+            c.text(8, 50, "PHONE ON THE SAME NETWORK.", TEXT, BG, max_chars=chars)
+            c.text(8, 70, "IT'S OFF.", DIM, BG, max_chars=chars)
+            hint = "1:TURN ON  2:BACK"
+        elif not k.remote:
+            c.text(8, 40, "COULD NOT START:", TEXT, BG, max_chars=chars)
+            c.text(8, 52, (k.remote_error or "?").upper(), DIM, BG, max_chars=chars)
+            c.text(8, 72, "CHECK REMOTE_PORT IN KIOSK.INI", DIM, BG, max_chars=chars)
+            hint = "4:TURN OFF  2:BACK"
+        else:
+            url = k.remote.url()
+            if not url:
+                c.text(8, 40, "NO NETWORK CONNECTION.", TEXT, BG, max_chars=chars)
+                c.text(8, 52, "CONNECT ETHERNET OR WI-FI.", DIM, BG, max_chars=chars)
+            else:
+                if self.remote_qr is None or self.remote_qr[0] != k.remote.url(True):
+                    self.remote_qr = (k.remote.url(True), remote.qr_matrix(k.remote.url(True)))
+                m = self.remote_qr[1]
+                n = len(m) + 4                                      # with a quiet zone
+                avail_h = fy - 16 - 32 - 30
+                portrait = c.w < c.h
+                box = min(avail_h if not portrait else c.w - 40, 150 if not portrait else 170)
+                cell = max(2, box // n)
+                size = cell * n
+                qx = 8 if not portrait else (c.w - size) // 2
+                qy = 32
+                c.fill(qx, qy, size, size, (255, 255, 255))
+                for y, row in enumerate(m):
+                    for x, dark in enumerate(row):
+                        if dark:
+                            c.fill(qx + (x + 2) * cell, qy + (y + 2) * cell, cell, cell, (0, 0, 0))
+                tx, ty = (qx + size + 10, 34) if not portrait else (8, qy + size + 8)
+                tchars = (c.w - tx - 6) // 8
+                c.text(tx, ty, "SCAN, OR OPEN:", DIM, BG)
+                host = url.split("//", 1)[1].rstrip("/")
+                for i in range(0, len(host), tchars):
+                    ty += 11
+                    c.text(tx, ty, host[i:i + tchars], CYAN, BG)
+                ty += 18
+                c.text(tx, ty, "PIN", DIM, BG)
+                c.text(tx, ty + 10, k.remote.pin, TEXT, BG, scale=2)
+                ty += 32
+                c.text(tx, ty, ("SIGNED IN: %d" % len(k.remote.tokens))[:tchars], DIM, BG)
+            hint = "1:NEW PIN  4:OFF  2:BACK"
+        c.fill(0, fy - 4, c.w, 1, LINE)
+        c.text(8, fy, hint[:chars], DIM, BG)
+
+    def remote_text(self):
+        if not flag(self.cfg, "remote"):
+            return "OFF"
+        return "ON >" if self.k.remote else "ERROR >"
+
+    def toggle_remote(self, d):
+        on = not flag(self.cfg, "remote")
+        self.set("remote", "1" if on else "0")
+        self.k.start_remote() if on else self.k.stop_remote()
+
     def _wifi_status(self):
         try:
             iface = wifi.find_interface()
@@ -1559,7 +1621,7 @@ class OperatorView:
         n = self.k.rescan_games()
         self.show_toast("%d GAMES" % n)
 
-    TEST_PAGES = ("patterns", "inputs", "controls", "wifi")
+    TEST_PAGES = ("patterns", "inputs", "controls", "wifi", "remote")
 
     def test_input(self, dev, t, c, v, now):
         """Every control goes here while a test page is up."""
@@ -1570,6 +1632,28 @@ class OperatorView:
             return
         if self.page == "controls":
             self.wizard.event(dev, t, c, v)
+            k.need_redraw = True
+            return
+        if self.page == "remote":
+            if t != EV_KEY or v != 1:
+                return
+            if c in k.launch_buttons:
+                if not flag(self.cfg, "remote"):
+                    self.toggle_remote(1)
+                elif time.monotonic() - self.remote_new_pin_at < 3:
+                    k.remote_new_pin()
+                    self.remote_qr = None
+                    self.remote_new_pin_at = 0
+                    self.show_toast("NEW PIN\nPHONES SIGNED OUT", 2.5)
+                else:
+                    self.remote_new_pin_at = time.monotonic()
+                    self.show_toast("PRESS 1 AGAIN FOR\nA NEW PIN", 3)
+            elif c in k.letter_buttons and flag(self.cfg, "remote"):
+                self.toggle_remote(-1)
+                self.remote_qr = None
+            elif c in k.genre_buttons or c in k.genre_back_buttons or k.is_menu_btn(dev, c):
+                self.back()
+                return
             k.need_redraw = True
             return
         if self.page == "wifi":
@@ -1639,7 +1723,11 @@ class OperatorView:
             self.return_sel = self.sel
         self.page, self.sel, self.top, self.confirm = page, 0, 0, None
         k = self.k
-        if page == "wifi":
+        if page == "remote":
+            self.remote_new_pin_at = 0
+            self.remote_qr = None
+            log("operator menu: remote control")
+        elif page == "wifi":
             self.wifi = wifi.WifiSetup(k, self, log, country=self.cfg.get("wifi_country", ""))
             log("operator menu: wi-fi (%s)" % (self.wifi.iface or "no adapter"))
         elif page == "controls":
@@ -1786,6 +1874,9 @@ class OperatorView:
             return
         if self.page == "wifi":
             self.wifi.draw(c, (BG, PANEL, LINE, ACCENT, AMBER, CYAN, TEXT, DIM, SELECT))
+            return
+        if self.page == "remote":
+            self.draw_remote(c)
             return
         if self.page == "inputs":
             self.inputs.draw(c, (BG, PANEL, LINE, ACCENT, AMBER, CYAN, TEXT, DIM, SELECT),
@@ -2875,6 +2966,13 @@ class Kiosk:
         self.loading_logged = None
         self.attract_recent = []
         self.single_fails = 0           # single game: failed starts in a row
+        self.volume = read_volume()     # (level 0-7, muted), shared by the operator menu and the remote
+        self.remote = None              # remote.Remote while the web remote is on
+        self.remote_error = None
+        self.remote_games = []          # the games as the phone numbers them
+        self.remote_games_key = None
+        self.remote_snap_at = 0
+        self.pending_launch = None      # game path to start once back on the list (remote)
 
         self.load_button_lists()
         self.reload_buttons()
@@ -3150,6 +3248,13 @@ class Kiosk:
         self.mode = S_LAUNCHER
         self.need_redraw = True
         self.write_status()
+        if self.pending_launch and self.state["locked"] and not self.setup_step:
+            path, self.pending_launch = self.pending_launch, None
+            for pg in self.view.all_games:
+                if pg["path"] == path:
+                    log("remote control: starting %s" % pg["label"])
+                    self.launch(pg)
+                    return
         g = self.single_game()
         if g and self.state["locked"] and not self.setup_step:
             if self.single_fails >= 3:
@@ -3516,6 +3621,216 @@ class Kiosk:
             self.view.select_path(keep.current()["path"])
         log("rescan: %d games" % len(games))
         return len(games)
+
+    # -- volume (operator menu and remote) -----------------------------------------
+    def volume_step(self, d):
+        level, muted = self.volume
+        if level is None:
+            level, muted = 7, False
+        if muted:
+            if d > 0:
+                muted = False
+                mister_cmd("volume unmute")
+        elif d < 0 and level == 0:
+            muted = True
+            mister_cmd("volume mute")
+        else:
+            level = max(0, min(7, level + d))
+            mister_cmd("volume %d" % level)
+        self.volume = (level, muted)
+
+    def volume_mute(self, on):
+        level, muted = self.volume
+        mister_cmd("volume mute" if on else "volume unmute")
+        self.volume = (level if level is not None else 7, on)
+
+    # -- web remote control ----------------------------------------------------------
+    def remote_pin(self):
+        pin = re.sub(r"\D", "", self.cfg.get("remote_pin", ""))
+        if len(pin) >= 4:
+            return pin[:8]
+        if not re.match(r"^\d{6}$", str(self.state.get("remote_pin", ""))):
+            self.state["remote_pin"] = remote.make_pin()
+            save_state(self.state)
+        return self.state["remote_pin"]
+
+    def start_remote(self):
+        if self.remote:
+            return True
+        try:
+            port = int(self.cfg.get("remote_port") or 8080)
+        except ValueError:
+            port = 8080
+        r = remote.Remote(self, port, self.remote_pin(), log, self.state.get("remote_tokens"))
+        if r.start():
+            self.remote, self.remote_error = r, None
+            self.remote_games_key = None
+            return True
+        self.remote, self.remote_error = None, r.error
+        return False
+
+    def stop_remote(self):
+        if self.remote:
+            self.remote.stop()
+        self.remote = None
+        self.remote_error = None
+
+    def remote_new_pin(self):
+        if re.sub(r"\D", "", self.cfg.get("remote_pin", "")):
+            set_config_value("remote_pin", "")
+            self.cfg["remote_pin"] = ""
+        self.state["remote_pin"] = remote.make_pin()
+        self.state["remote_tokens"] = {}
+        save_state(self.state)
+        if self.remote:
+            self.remote.pin = self.state["remote_pin"]
+            self.remote.forget_sessions()
+        log("remote control: new PIN; phones signed out")
+
+    def remote_save_tokens(self, tokens):
+        self.state["remote_tokens"] = dict(tokens)
+        save_state(self.state)
+
+    def remote_tick(self, now):
+        """Main loop: do what the phone asked, and refresh what it sees."""
+        self.remote.process()
+        if now - self.remote_snap_at < 0.5:
+            return
+        self.remote_snap_at = now
+        if self.view is not None:
+            key = id(self.view.all_games)
+            if key != self.remote_games_key:
+                self.remote_games_key = key
+                self.remote_games = list(self.view.all_games)
+                plays = self.state.get("plays", {})
+                self.remote.set_games([{
+                    "id": i, "label": g["label"], "year": g.get("year", ""), "maker": g.get("maker", ""),
+                    "genre": g.get("genre", ""), "vertical": bool(g.get("vertical")),
+                    "plays": plays.get(g["path"], 0), "art": self._remote_art_path(g) is not None}
+                    for i, g in enumerate(self.remote_games)])
+        game = self.current_game if self.mode in (S_GAME, S_RETURNING) else (
+            self.attract_game if self.mode == S_ATTRACT else None)
+        gid = next((i for i, g in enumerate(self.remote_games) if game and g["path"] == game["path"]), None)
+        single = self.single_game() if self.cfg.get("single_game", "").strip() and self.view else None
+        self.remote.snapshot = {
+            "version": VERSION, "mode": self.mode, "locked": self.state["locked"],
+            "title": self.cfg.get("title", ""),
+            "game": ({"id": gid, "label": game.get("label", ""), "year": game.get("year", ""),
+                      "maker": game.get("maker", ""), "art": gid is not None and self.remote.games[gid]["art"]}
+                     if game else None),
+            "credits": len(self.state.get("coins", [])), "max_credits": int(self.cfg["max_credits"]),
+            "volume": {"level": self.volume[0], "muted": bool(self.volume[1])},
+            "single_game": single["label"] if single else "",
+            "games_tag": self.remote.games_etag,
+        }
+
+    def _remote_art_path(self, g):
+        for name in (g.get("file"), g.get("setname")):
+            if name:
+                p = os.path.join(self.cfg["art_dir"], name + ".rgb")
+                if os.path.exists(p):
+                    return p
+        return None
+
+    def remote_art(self, gid):
+        """PNG of a game's box art (called from the web server's threads)."""
+        games = self.remote_games
+        if not 0 <= gid < len(games):
+            return None
+        p = self._remote_art_path(games[gid])
+        if not p:
+            return None
+        try:
+            with open(p, "rb") as f:
+                data = f.read()
+        except OSError:
+            return None
+        w, h = LauncherView.ART_W, LauncherView.ART_H
+        return remote.png_rgb(w, h, data) if len(data) == w * h * 3 else None
+
+    def remote_action(self, action, args):
+        """A request from the phone, carried out by the main loop. Returns (ok, message)."""
+        log("remote control: %s" % action)
+        busy = self.setup_step or self.mode in (S_WAIT,)
+        if action == "launch":
+            try:
+                g = self.remote_games[int(args.get("id"))]
+            except (TypeError, ValueError, IndexError):
+                return False, "That game isn't on the list any more"
+            if not self.state["locked"]:
+                return False, "The cabinet is unlocked. Lock it first."
+            if busy:
+                return False, "The cabinet isn't ready yet"
+            if self.mode == S_LAUNCHER and self.view:
+                self.launch(g)
+                return True, "Starting %s" % g["label"]
+            if self.mode in (S_GAME, S_ATTRACT, S_RETURNING):
+                self.pending_launch = g["path"]
+                if self.mode == S_GAME:
+                    self.exit_game("remote control")
+                elif self.mode == S_ATTRACT:
+                    self.stop_attract()
+                return True, "Starting %s" % g["label"]
+            return False, "The cabinet is busy"
+        if action == "quit":
+            if self.mode == S_GAME:
+                self.exit_game("remote control")
+                return True, ("Restarting the game (single game)" if self.cfg.get("single_game", "").strip()
+                              else "Back to the game list")
+            if self.mode == S_ATTRACT:
+                self.stop_attract()
+                return True, "Demo stopped"
+            return False, "No game is running"
+        if action == "credit":
+            try:
+                d = max(-1, min(1, int(args.get("delta", 1))))
+            except (TypeError, ValueError):
+                d = 1
+            before = len(self.state.get("coins", []))
+            self.adjust_credits(d)
+            n = len(self.state.get("coins", []))
+            self.need_redraw = True
+            if d > 0 and n == before:
+                return False, "Credits are at the most (%s)" % self.cfg["max_credits"]
+            return True, "Credits: %d" % n
+        if action == "volume":
+            try:
+                d = max(-1, min(1, int(args.get("delta", 1))))
+            except (TypeError, ValueError):
+                d = 1
+            self.volume_step(d)
+            level, muted = self.volume
+            return True, "Muted" if muted else "Volume %s" % level
+        if action == "mute":
+            self.volume_mute(not self.volume[1])
+            return True, "Muted" if self.volume[1] else "Sound on"
+        if action == "lock":
+            if self.state["locked"]:
+                return True, "Already locked"
+            self.set_locked(True)
+            return True, "Locked"
+        if action == "unlock":
+            if not self.state["locked"]:
+                return True, "Already unlocked"
+            self.set_locked(False)
+            return True, "Unlocked: the operator menu is on the cabinet"
+        if action == "attract":
+            if self.mode == S_LAUNCHER and self.state["locked"] and not busy:
+                self.start_attract()
+                return True, "Demo started"
+            return False, "The demo starts from the game list"
+        if action == "rescan":
+            n = self.rescan_games()
+            self.need_redraw = True
+            return True, "%d games" % n
+        if action == "reboot":
+            if not args.get("confirm"):
+                return False, "Confirm the reboot"
+            if self.mode == S_GAME:
+                self.save_nvram()
+            self.operator_reboot()
+            return True, "Rebooting"
+        return False, "Unknown request"
 
     def adjust_credits(self, d):
         bank = self.state.setdefault("coins", [])
@@ -4140,6 +4455,8 @@ class Kiosk:
         self.check_new_main()
         if flag(self.cfg, "auto_update"):
             threading.Thread(target=self.auto_update_loop, daemon=True).start()
+        if flag(self.cfg, "remote"):
+            self.start_remote()
         while not os.path.exists(MISTER_CMD):
             time.sleep(1)
         if not os.path.exists("/dev/uinput"):
@@ -4284,6 +4601,8 @@ class Kiosk:
                 self.last_poll = now
                 self.poll_core(now)
                 self.check_control()
+                if self.remote:
+                    self.remote_tick(now)
             if now - self.last_scan > 3:
                 self.last_scan = now
                 self.scan_devices()

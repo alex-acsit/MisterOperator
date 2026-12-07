@@ -37,12 +37,14 @@ FIGURES = {
     "4.5 Monitor and input tests": ("tests.png", "Input test, colour bars and the linearity pattern.", 100),
     "4.7 Controller setup": ("controls.png", "Controller setup part-way through, and the single-game page.", 96),
     "4.8 Wi-Fi": ("wifi.png", "Choosing a network and typing its password with the stick.", 96),
+    "4.9 Remote control": ("remote.png", "The remote on a phone, and the cabinet's Remote control page with its QR code.", 100),
 }
 
 # Ope-chan's tips, after the section with this heading
 TIPS = {
     "2.4 First boot": "Put the OPERATOR button somewhere players can't reach. Inside the coin door is perfect!",
     "4.1 Opening, moving around, locking": "Holding OPERATOR in the operator menu locks the cabinet straight away. Handy when a player walks up!",
+    "4.9 Remote control": "Add the page to your phone's home screen and I'm one tap away!",
     "4.6 Single-game mode": "Single game is great for a cabinet that should only ever be one game, like a dedicated Galaga.",
     "5.5 NVRAM (settings and high scores)": "High scores are saved every time a game quits, so the best players stay on the board!",
     "7. Updating": "Set auto_update = 1 and I'll fetch new versions by myself.",
@@ -91,12 +93,12 @@ QUICK_REF = """
       <div><b>Single game</b><br>lock to one game</div>
       <div><b>Controller setup</b><br>stick, 1&ndash;6, Start, Coin</div>
       <div><b>Wi-Fi</b><br>connect to a network</div>
+      <div><b>Remote control</b><br>run it from a phone</div>
       <div><b>Monitor / Input test</b><br>patterns; button tester</div>
       <div><b>Game settings</b><br>a game's DIP switches</div>
-      <div><b>Play counts, Reset NVRAM</b></div>
+      <div><b>Plays, NVRAM, log</b><br>also Reboot</div>
       <div><b>Update kiosk</b><br>press twice to install</div>
       <div><b>MiSTer main</b><br>kiosk build of the MiSTer</div>
-      <div><b>View log, Reboot</b></div>
     </div>
   </div>
   <div class="qr-panel">
@@ -244,7 +246,7 @@ figcaption { font-size: 8pt; color: #5d6662; margin-top: 1.5mm; font-style: ital
 .qr-wide { margin-top: 4mm; }
 .qr-cols { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 2.2mm 4mm; font-size: 8.3pt; color: #3a413e; }
 .qr-cols b { color: #1d2120; }
-.qr-panel { margin-top: 4mm; display: flex; align-items: center; gap: 6mm; background: #1a1c1b; color: #e8ece9; border-radius: 4mm; padding: 4mm 6mm; position: relative; }
+.qr-panel { margin-top: 3mm; display: flex; align-items: center; gap: 6mm; background: #1a1c1b; color: #e8ece9; border-radius: 4mm; padding: 4mm 6mm; position: relative; }
 .qr-panel p { flex: 1; margin: 0; font-size: 9.5pt; }
 .qr-panel b { color: #5fc882; }
 .panel-pic { display: flex; align-items: center; gap: 5mm; flex: none; }
@@ -253,11 +255,11 @@ figcaption { font-size: 8pt; color: #5d6662; margin-top: 1.5mm; font-style: ital
 .panel-pic .btns span { width: 8mm; height: 8mm; border-radius: 50%; background: #289655; color: #fff; font-weight: 800;
                         display: flex; align-items: center; justify-content: center; font-size: 9pt; }
 .qr-mascot { width: 30mm; margin: -12mm -2mm -6mm 0; }
-.qr-notes { margin-top: 4mm; }
+.qr-notes { margin-top: 3mm; }
 .notes-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8mm; }
 .notes-grid div { height: 9mm; border-bottom: 0.6pt solid #9aa39f; position: relative; }
 .notes-grid span, .notes-lines span { position: absolute; top: 1.2mm; font-size: 7.5pt; color: #6b736f; }
-.notes-lines { position: relative; height: 17.2mm; margin-top: 1mm;
+.notes-lines { position: relative; height: 16.6mm; margin-top: 1mm;
                background: repeating-linear-gradient(180deg, transparent 0 8mm, #c9d4ce 8mm 8.6mm); }
 """
 
