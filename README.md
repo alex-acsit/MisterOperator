@@ -16,7 +16,8 @@ the MiSTer is reachable while the cabinet is locked.
 
 **Version 2.6** · for 15 kHz CRTs and HDMI · USB arcade encoders · nothing to install on
 the MiSTer besides the kiosk · **[Manual](MANUAL.md)** ·
-**[Printable manual (PDF)](docs/MisterOperator_Manual.pdf)**
+**[Printable manual (PDF)](docs/MisterOperator_Manual.pdf)** ·
+**[Player instruction panel, 500 × 75 mm (PDF)](docs/MisterOperator_Instruction_Panel_500x75_bleed.pdf)**
 
 ## Features
 
@@ -126,7 +127,7 @@ and the version history. A copy is on the SD card as `arcade_kiosk/MANUAL.md`.
 | `Scripts/` | Installer and updater for the MiSTer Scripts menu |
 | `fork/` | The patch behind the kiosk build of the MiSTer main program ([details](fork/README.md)) |
 | `tests/` | Off-hardware tests |
-| `docs/` | Screenshots, and the printable manual (`MisterOperator_Manual.pdf`, made by `docs/print/make_manual_pdf.py`) |
+| `docs/` | Screenshots, the printable manual (`MisterOperator_Manual.pdf`, made by `docs/print/make_manual_pdf.py`) and the 500 × 75 mm player instruction panel (`MisterOperator_Instruction_Panel_*`, made by `docs/print/make_instruction_panel.py`; finished size, and with 3 mm bleed and crop marks) |
 | `branding/` | Logo and Ope-chan (オペちゃん), the mascot: SVG and PNG (`make_logo.py` draws the logo) |
 | `MANUAL.md` | The manual |
 
