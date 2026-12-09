@@ -1,7 +1,7 @@
 From 9def4e6a498100c6cb2e0ce9ba2c4b09f28ae66b Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 14 Nov 2026 13:43:02 +1100
-Subject: [PATCH 6/6] Kiosk: switch on "Autosave Hiscores" when a core loads
+Subject: [PATCH 6/9] Kiosk: switch on "Autosave Hiscores" when a core loads
 
 While the kiosk is active, any core option whose label is an autosave of
 high scores (e.g. Arcade cores' "Autosave Hiscores", wherever its status

@@ -1,7 +1,7 @@
 From 3f2e38a084d3ae856541110c877a06a3dd7193f2 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 14 Nov 2026 22:33:19 +1100
-Subject: [PATCH] Kiosk: scan core options from entry 2, not 1
+Subject: [PATCH 8/9] Kiosk: scan core options from entry 2, not 1
 
 Both option scans (Autosave Hiscores, Save NVRAM trigger) started at
 config-string entry 1 and stopped at the first NULL. Entry 1 is empty in

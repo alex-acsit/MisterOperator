@@ -14,7 +14,7 @@ the MiSTer is reachable while the cabinet is locked.
 
 ![The game list on a landscape (YOKO) and a vertical (TATE) monitor](docs/screens.png)
 
-**Version 2.6** · for 15 kHz CRTs and HDMI · USB arcade encoders · nothing to install on
+**Version 2.6.1** · for 15 kHz CRTs and HDMI · USB arcade encoders · nothing to install on
 the MiSTer besides the kiosk · **[Manual](MANUAL.md)** ·
 **[Printable manual (PDF)](docs/MisterOperator_Manual.pdf)** ·
 **[Player instruction panel, 500 × 75 mm (PDF)](docs/MisterOperator_Instruction_Panel_500x75_bleed.pdf)**

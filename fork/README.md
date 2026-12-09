@@ -48,6 +48,15 @@ only ask when their own **Save NVRAM** OSD item is used. For a core that hasn't 
 Clear), fires it as the OSD would, waits up to 0.5 s for the core to ask, then saves. It's
 listed as `nvram_trigger` in `/tmp/MiSTer_features` (patch 0007).
 
+**Cores that save when the OSD opens.** Cores built with the MiSTer hiscore module's NVRAM
+support (Jim Gregory's `nvram.v`: Williams Defender, Robotron, Joust and others) copy their
+high-score data out of game RAM only when the OSD opens (a rising edge of `OSD_STATUS`),
+and only then ask to be saved, if **Autosave Hiscores** is on. For a core that hasn't
+asked, `save_nvram` first sends the OSD enable and disable commands back to back: the core
+sees the OSD open, while the overlay is up for a few microseconds, less than one scanline.
+It then waits up to 50 ms for the core to ask, and saves. Listed as `nvram_osd_pulse`
+(patch 0009).
+
 **High scores.** Many arcade cores (Pac-Man, Galaga, Donkey Kong, Centipede, Robotron and
 others using the MiSTer hiscore module) have an OSD option **Autosave Hiscores**, at a
 different status bit in each core. While the kiosk flag is present, this build reads the

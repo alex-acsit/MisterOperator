@@ -1,6 +1,6 @@
 # MisterOperator manual
 
-Version 2.6. MisterOperator turns a MiSTer FPGA into a locked-down, arcade-only cabinet:
+Version 2.6.1. MisterOperator turns a MiSTer FPGA into a locked-down, arcade-only cabinet:
 players see a game list and one MENU button that always brings them back to it, and the
 operator gets a hidden OPERATOR button that opens a service menu in the same look.
 
@@ -478,6 +478,15 @@ written to `config/nvram/` and kept. With the stock main program, switch it on b
 once per core: run the game from **Game settings**, open the MiSTer menu with MENU, set
 **Autosave Hiscores** to On and save.
 
+**Williams games (Defender, Robotron, Joust ...).** Their cores copy the high scores out of
+the game only when the MiSTer menu opens. The kiosk build 2.6.1 or later makes the core see
+the menu open for a few microseconds on every quit (nothing shows on screen), so the
+scores are saved; older kiosk builds never saved them. With the stock main program the
+kiosk's menu flash does the same job, as long as **Autosave Hiscores** is on. Two things
+are normal in Defender: only the **All Time Greatest** table is kept (**Today's Greatest**
+clears every time the game starts, as on the original machine), and a score has to beat
+the lowest all-time entry to go in.
+
 ### 5.6 Themes and colours
 
 `theme = green` (dark grey with green highlights and white text), `phosphor` (all-green
@@ -651,7 +660,7 @@ starting with `;` are comments, and so is anything after a `;` on a line. Restar
 | `standard_layout` | `1` | `0` = leave games' button mappings alone |
 | `panel_layout` | `B,A,R,Y,X,L` | Pad buttons that are panel 1–6 |
 | `panel_start`, `panel_coin` | `Start`, `Select` | Pad buttons for Start and Coin |
-| `drop_buttons` | `pause,service,test,tilt,core credits,reset,freeze,slam` | Left unmapped |
+| `drop_buttons` | `pause,service,test,tilt,core credits,reset,freeze,slam,advance,auto up,auto-up` | Left unmapped (Advance and Auto Up are Williams games' operator switches) |
 | `layout_1` … `layout_6` | `1` … `1,2,3,4,5,6` (`layout_4` = `4,1,2,3`) | Panel order by button count |
 
 **Updates**
@@ -749,6 +758,7 @@ Everything is written to `/tmp/arcadekiosk.log` (also readable in **View log**).
 | **Remote control** says COULD NOT START | Another program is using port 8080: set `remote_port` to another number (8081, say) and turn it on again. |
 | **Wi-Fi** says NOT CONNECTED | Usually a wrong password: choose the network and type it again. If it keeps failing, check the network is WPA/WPA2 and in range. |
 | The cabinet keeps starting the same game | **Single game** is on. Hold OPERATOR, set **Single game** to OFF. |
+| Defender (or Robotron, Joust ...) forgets its high scores | Install the newer kiosk build: **MiSTer main** in the operator menu shows `OLD` until you do. Only **All Time Greatest** is kept; **Today's Greatest** always clears. |
 | A new version misbehaves | `--rollback`, or copy a folder from `arcade_kiosk/backup/` back. |
 | Turn the kiosk off for good | Remove the `# Arcade Kiosk` lines from `/media/fat/linux/user-startup.sh`, and remove the kiosk build (section 6). Reboot. |
 
@@ -770,6 +780,7 @@ Everything is written to `/tmp/arcadekiosk.log` (also readable in **View log**).
 
 | Version | Date | Changes |
 |---|---|---|
+| 2.6.1 | 2026-12-10 | Defender and other Williams games keep their high scores: the kiosk build lets the core see the MiSTer menu open for an instant before saving (patch 0009). Their operator switches **Advance** and **Auto Up** are no longer put on panel button 6, where players could open the game's test mode (`drop_buttons`; older installs updated once). |
 | 2.6 | 2026-12-07 | **Remote control**: a web page for a phone on the same network (now playing, quit, credits, volume, choose and start a game, lock/unlock, demo, rescan, reboot), with a PIN and a QR code to scan in the operator menu. |
 | 2.5.2 | 2026-11-15 | Printable manual (`MisterOperator_Manual.pdf`, also in the release zip), new logo, and Ope-chan the mascot. |
 | 2.5.1 | 2026-11-15 | Panel shown as 1 2 3 on the top row and 4 5 6 underneath (controller setup picture and docs). |

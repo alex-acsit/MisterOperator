@@ -1,0 +1,102 @@
+From d48544e543f97f4b90d47c65adeec63691d84211 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 10 Dec 2026 10:31:25 +1100
+Subject: [PATCH 9/9] Kiosk: let hiscore-module cores see the OSD open before
+ saving NVRAM
+
+Cores built with the MiSTer hiscore module's NVRAM support (Jim Gregory's
+nvram.v: Williams Defender, Robotron, Joust and others) copy their
+high-score data out of game RAM only on a rising edge of OSD_STATUS, and
+only then raise ioctl_upload_req (with "Autosave Hiscores" on). save_nvram
+never opened the OSD, so UIO_CHK_UPLOAD stayed clear and nothing was
+saved: Defender lost its high scores on every quit under the kiosk.
+
+When the core hasn't asked to save, save_nvram now sends OSD enable then
+disable back to back (OSD_STATUS pulses high; the overlay is up for a few
+microseconds), waits up to 50 ms for the core's request, and saves. The
+Save NVRAM trigger (nvram_trigger) still follows for cores that need it.
+Listed as nvram_osd_pulse in MiSTer_features.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01BiX7tJ3KvN3UYXpZzAPMyh
+---
+ kiosk.cpp | 27 ++++++++++++++++++++++++++-
+ kiosk.h   |  5 ++++-
+ 2 files changed, 30 insertions(+), 2 deletions(-)
+
+diff --git a/kiosk.cpp b/kiosk.cpp
+index 66f262f..ef0f4a0 100644
+--- a/kiosk.cpp
++++ b/kiosk.cpp
+@@ -37,12 +37,13 @@ void kiosk_write_features()
+ 	FILE *f = fopen(KIOSK_FEATURES, "w");
+ 	if (f)
+ 	{
+-		fputs("kiosk_active\nsave_nvram\nquiet_volume\nboot_flag\nclose_menu\nhiscore_autosave\nnvram_trigger\n", f);
++		fputs("kiosk_active\nsave_nvram\nquiet_volume\nboot_flag\nclose_menu\nhiscore_autosave\nnvram_trigger\nnvram_osd_pulse\n", f);
+ 		fclose(f);
+ 	}
+ }
+ 
+ static bool pulse_save_trigger();
++static void pulse_osd_open();
+ 
+ void kiosk_save_nvram()
+ {
+@@ -52,6 +53,20 @@ void kiosk_save_nvram()
+ 	// asked for its NVRAM to be saved.
+ 	bool save = spi_uio_cmd(UIO_CHK_UPLOAD);
+ 
++	// Cores built with the MiSTer hiscore module's NVRAM support (Williams
++	// Defender, Robotron, Joust and others) copy their high-score data out of
++	// game RAM only when the OSD opens, and only then ask to be saved (with
++	// "Autosave Hiscores" on). Let the core see the OSD open for an instant.
++	if (!save)
++	{
++		pulse_osd_open();
++		for (int i = 0; i < 10 && !save; i++)
++		{
++			usleep(5000);
++			save = spi_uio_cmd(UIO_CHK_UPLOAD);
++		}
++	}
++
+ 	// Some cores (blahm1d's Midway cores, for example) only ask when their own
+ 	// "Save NVRAM" OSD item is used. Use it for them, as the operator would,
+ 	// and give the core a moment to ask.
+@@ -145,6 +160,16 @@ static bool is_save_nvram(const char *label)
+ 		!strcasestr(label, "auto");
+ }
+ 
++// The core's OSD_STATUS goes high as soon as the OSD enable command arrives
++// and low with the disable command: sent back to back, the core sees the OSD
++// open (which is what the hiscore module waits for) while the overlay itself
++// is up for a few microseconds, far less than a scanline.
++static void pulse_osd_open()
++{
++	spi_osd_cmd(0x41);   // OSD_CMD_ENABLE
++	spi_osd_cmd(0x40);   // OSD_CMD_DISABLE
++}
++
+ // Fire the core's "Save NVRAM" trigger option (a T/t entry), if it has one.
+ static bool pulse_save_trigger()
+ {
+diff --git a/kiosk.h b/kiosk.h
+index b3fad65..053dc5c 100644
+--- a/kiosk.h
++++ b/kiosk.h
+@@ -16,7 +16,10 @@
+ // Extra MiSTer_cmd commands (always available):
+ //   save_nvram   save the running arcade core's NVRAM without opening the OSD
+ //                (cores that only save from their own "Save NVRAM" OSD item
+-//                have that item fired first; listed as nvram_trigger)
++//                have that item fired first; listed as nvram_trigger; cores
++//                with the hiscore module's NVRAM support, which copy their
++//                scores out only when the OSD opens, see it open for a few
++//                microseconds first; listed as nvram_osd_pulse)
+ //
+ // At start-up KIOSK_FEATURES lists what this build supports, one word per line.
+ 
+-- 
+2.43.0
+

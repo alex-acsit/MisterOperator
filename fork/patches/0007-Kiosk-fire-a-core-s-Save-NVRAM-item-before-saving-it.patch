@@ -1,7 +1,7 @@
-From 53e40975025563a1ed6e3311077c7f897eb7dd2c Mon Sep 17 00:00:00 2001
+From 2540d92708266fb559e66abdd3d584a49558b95a Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Sat, 14 Nov 2026 14:18:29 +1100
-Subject: [PATCH] Kiosk: fire a core's "Save NVRAM" item before saving its
+Subject: [PATCH 7/9] Kiosk: fire a core's "Save NVRAM" item before saving its
  NVRAM
 
 save_nvram only saved when the core had asked to (UIO_CHK_UPLOAD), the

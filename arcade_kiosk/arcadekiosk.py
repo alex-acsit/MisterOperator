@@ -70,7 +70,7 @@ import monitor_test  # noqa: E402
 import wifi  # noqa: E402
 import remote  # noqa: E402
 
-VERSION = "2.6"
+VERSION = "2.6.1"
 
 CONFIG_PATH = os.path.join(HERE, "kiosk.ini")
 STATE_PATH = os.path.join(HERE, "state.json")
@@ -93,6 +93,7 @@ FEATURES_PATH = "/tmp/MiSTer_features"    # written by that build at start-up
 KIOSK_BOOT_FLAG = "/media/fat/config/kiosk_boot"
 MAIN_BIN = "/media/fat/MiSTer"
 KIOSK_MAIN = os.path.join(HERE, "MiSTer_kiosk")
+OLD_DROP_BUTTONS = "pause,service,test,tilt,core credits,reset,freeze,slam"   # the default before 2.6.1
 VIRTUAL_PHYS = "arcadekiosk/"
 
 # ---------------------------------------------------------------------------
@@ -301,7 +302,7 @@ DEFAULTS = {
     "panel_layout": "B,A,R,Y,X,L",
     "panel_start": "Start",
     "panel_coin": "Select",
-    "drop_buttons": "pause,service,test,tilt,core credits,reset,freeze,slam",
+    "drop_buttons": "pause,service,test,tilt,core credits,reset,freeze,slam,advance,auto up,auto-up",
     "layout_1": "1",
     "layout_2": "1,2",
     "layout_3": "1,2,3",
@@ -2903,6 +2904,21 @@ class Kiosk:
     def __init__(self):
         self.cfg = load_config()
         self.state = load_state()
+        if not self.state.get("drop_operator_buttons"):
+            # 2.6.1: Williams games (Defender, Robotron, Joust...) list the
+            # cabinet's operator switches Advance and Auto Up as buttons, so
+            # one landed on panel button 6 and players could open the game's
+            # test and settings mode. Installs on the old default list get
+            # the new one, once.
+            self.state["drop_operator_buttons"] = True
+            if self.cfg.get("drop_buttons", "").replace(" ", "") == OLD_DROP_BUTTONS.replace(" ", ""):
+                try:
+                    set_config_value("drop_buttons", DEFAULTS["drop_buttons"])
+                    self.cfg["drop_buttons"] = DEFAULTS["drop_buttons"]
+                    log("drop_buttons: added advance, auto up")
+                except OSError as e:
+                    log("could not set drop_buttons: %s" % e)
+            save_state(self.state)
         if not self.state.get("nvram_always_set"):
             # 2.4: high scores are kept, so NVRAM is saved on every quit. Installs
             # from before, still on the old default "once", are moved to "always"
