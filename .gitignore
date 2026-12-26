@@ -5,3 +5,5 @@ arcade_kiosk/state.json
 arcade_kiosk/games_cache.json
 arcade_kiosk/*.tmp
 arcade_kiosk/art/*.rgb
+manager/build/
+manager/dist/
