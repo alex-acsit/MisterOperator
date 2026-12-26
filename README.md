@@ -14,7 +14,7 @@ the MiSTer is reachable while the cabinet is locked.
 
 ![The game list on a landscape (YOKO) and a vertical (TATE) monitor](docs/screens.png)
 
-**Version 2.6.1** · for 15 kHz CRTs and HDMI · USB arcade encoders · nothing to install on
+**Version 2.7** · for 15 kHz CRTs and HDMI · USB arcade encoders · nothing to install on
 the MiSTer besides the kiosk · **[Manual](MANUAL.md)** ·
 **[Printable manual (PDF)](docs/MisterOperator_Manual.pdf)** ·
 **[Player instruction panel, 500 × 75 mm (PDF)](docs/MisterOperator_Instruction_Panel_500x75_bleed.pdf)**
@@ -39,6 +39,8 @@ the MiSTer besides the kiosk · **[Manual](MANUAL.md)** ·
 - **Wi-Fi setup**: pick a network and type its password with the stick on an on-screen keyboard
 - **Remote control from a phone**: see what's playing, quit it, add credits, change the volume
   and start any game from a web page on the same network (PIN-protected, QR code to scan)
+- **Game slots**: pick 2, 4 or 6 games and switch between them with MENU, like a multi-slot
+  arcade board
 - **Single-game mode**: lock the cabinet to one game from power-on until OPERATOR is held
 - **Attract mode** plays demos when the cabinet is idle; **idle games quit** by themselves
 - Game settings and high scores (NVRAM) are saved on every quit, so no CMOS errors on games
@@ -65,6 +67,9 @@ the MiSTer besides the kiosk · **[Manual](MANUAL.md)** ·
 </p>
 <p align="center">
   <img src="docs/wifi.png" width="66%" alt="Wi-Fi network list and on-screen keyboard">
+</p>
+<p align="center">
+  <img src="docs/slots.png" width="66%" alt="The slot screen with four games, and choosing them in the operator menu">
 </p>
 <p align="center">
   <img src="docs/remote.png" width="90%" alt="The remote-control page on a phone, and the cabinet's Remote control page with its QR code">

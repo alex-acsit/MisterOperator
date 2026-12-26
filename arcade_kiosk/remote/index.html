@@ -250,7 +250,7 @@ function render() {
     $("nowArt").style.backgroundImage = "";
   }
   $("quitBtn").classList.toggle("hidden", !(s.mode === "game" || s.mode === "attract"));
-  $("quitBtn").textContent = s.mode === "attract" ? "Stop demo" : "Quit game";
+  $("quitBtn").textContent = s.mode === "attract" ? "Stop demo" : s.slots > 1 ? "Next game" : "Quit game";
   $("credits").textContent = s.credits ?? 0;
   const v = s.volume || {};
   const bars = $("volBars"); bars.innerHTML = "";

@@ -40,6 +40,7 @@ run test_single.py base
 run test_wifi.py base
 run test_remote.py base
 run test_defender.py base
+run test_slots.py base mgl_extra nvram_extra
 run test_loading.py base nvram_extra
 
 [ $fail = 0 ] && echo "ALL TESTS PASSED" || { echo "SOME TESTS FAILED"; exit 1; }

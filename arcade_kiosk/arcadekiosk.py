@@ -70,7 +70,7 @@ import monitor_test  # noqa: E402
 import wifi  # noqa: E402
 import remote  # noqa: E402
 
-VERSION = "2.6.1"
+VERSION = "2.7"
 
 CONFIG_PATH = os.path.join(HERE, "kiosk.ini")
 STATE_PATH = os.path.join(HERE, "state.json")
@@ -314,6 +314,9 @@ DEFAULTS = {
     "screen": "yoko",
     "dir_keys": "",
     "single_game": "",
+    "game_slots": "0",
+    "slot_1": "", "slot_2": "", "slot_3": "", "slot_4": "", "slot_5": "", "slot_6": "",
+    "slot_start_s": "4",
     "wifi_country": "",
     "remote": "0",
     "remote_port": "8080",
@@ -1085,7 +1088,9 @@ class LauncherView:
                         c.text_center(cx + dx, y + 32, l, TEXT if abs(off) == 1 else DIM, PANEL, scale=2)
                 c.text_center(c.w // 2, y + 63, "ANY BUTTON: DONE", DIM, PANEL)
 
-        # overlays
+        self.draw_message(c)
+
+    def draw_message(self, c):
         msg = self.overlay
         if not msg and self.toast and time.monotonic() < self.toast_until:
             msg = self.toast
@@ -1098,6 +1103,101 @@ class LauncherView:
             c.frame(x, y, w, h, ACCENT, 2)
             for i, l in enumerate(lines):
                 c.text_center(c.w // 2, y + 9 + i * 12, l[:(w - 16) // 8], WHITE, PANEL)
+
+
+MAX_SLOTS = 6
+
+
+def slot_count(cfg):
+    """How many game slots are on: 2 to 6, or 0 for off."""
+    try:
+        n = int(cfg.get("game_slots", "0") or 0)
+    except ValueError:
+        return 0
+    return min(n, MAX_SLOTS) if n >= 2 else 0
+
+
+class SlotView(LauncherView):
+    """The slot screen: 2 to 6 games, like a multi-slot arcade board. MENU moves
+    to the next game, which starts by itself after slot_start_s seconds."""
+
+    def __init__(self, cfg, games, slots):
+        LauncherView.__init__(self, cfg, games)
+        self.genres = ["All Games"]
+        self.games = slots
+        self.starts_in = None         # seconds to the automatic start (None = waits)
+
+    def set_genre(self, idx):         # buttons 2 and 3: next / previous game
+        self.move(idx - self.genre_idx)
+
+    def move(self, d):
+        self.sel = (self.sel + d) % len(self.games)
+
+    def jump_letter(self, d):
+        self.move(d)
+
+    def open_picker(self):
+        pass
+
+    def _fix_top(self):
+        self.top = 0
+
+    def draw(self, c, blink_on=True):
+        c.fill(0, 0, c.w, c.h, BG)
+        c.text(8, 5, self.cfg["title"][:12], AMBER, BG, scale=2)
+        right = ("CREDIT%s %d" % ("" if self.credits == 1 else "S", self.credits) if self.credits
+                 else "GAME %d/%d" % (self.sel + 1, len(self.games)))
+        c.text(c.w - 8 - len(right) * 8, 10, right, AMBER if self.credits else DIM, BG)
+        c.fill(0, 24, c.w, 2, ACCENT)
+
+        n = len(self.games)
+        top, fy = 32, c.h - 14
+        bottom = (self.PANEL_Y - 6) if self.portrait else fy - 8
+        width = (c.w if self.portrait else self.PANEL_X - 4) - 8
+        row_h = min(48, (bottom - top) // n)
+        y0 = top + max(0, (bottom - top - row_h * n) // 2)
+        chars = (width - 36) // 8
+        for i, g in enumerate(self.games):
+            y, h, on = y0 + i * row_h, row_h - 4, i == self.sel
+            bg = ACCENT if on else PANEL
+            c.fill(4, y, width, h, bg)
+            if not on:
+                c.frame(4, y, width, h, LINE)
+            c.text(12, y + (h - 16) // 2 + 1, str(i + 1), SELECT if on else AMBER, bg, scale=2)
+            name = textwrap.wrap(g["label"], chars, break_long_words=True) or [""]
+            if len(name) > 2:
+                name = [name[0], (name[1] + "~")[:chars] if len(name[1]) < chars else name[1][:chars - 1] + "~"]
+            ty = y + (h - (len(name) * 10 - 2)) // 2
+            for line in name:
+                c.text(36, ty, line, SELECT if on else TEXT, bg)
+                ty += 10
+
+        # picture, maker and year of the highlighted game
+        g = self.current()
+        px, ay = self.PANEL_X, self.PANEL_Y
+        c.frame(px - 1, ay - 1, self.ART_W + 2, self.ART_H + 2, LINE)
+        art = self._art(g)
+        if art:
+            c.blit_rgb(px, ay, self.ART_W, self.ART_H, art)
+        else:
+            c.fill(px, ay, self.ART_W, self.ART_H, PANEL)
+            c.text_center(px + self.ART_W // 2, ay + 22, g["label"][:1].upper(), AMBER, PANEL, scale=4)
+        y, w = self.INFO_Y, self.INFO_CHARS
+        lines = [(l, TEXT) for l in textwrap.wrap(g.get("maker") or "", w, break_long_words=True)[:2]]
+        if g.get("year"):
+            lines.append((g["year"], AMBER))
+        if self.starts_in is not None:
+            lines += [("", TEXT), ("STARTS IN %d" % self.starts_in, WHITE)]
+        for text, colr in lines:
+            c.text(self.INFO_X, y, text[:w], colr, BG)
+            y += 11
+
+        c.fill(0, fy - 4, c.w, 1, LINE)
+        ver = "V" + VERSION
+        c.text(c.w - 8 - len(ver) * 8, fy, ver, DIM, BG)
+        if blink_on:
+            c.text(8, fy, "MENU:NEXT  1:PLAY", AMBER, BG)
+        self.draw_message(c)
 
 
 class ControllerWizard:
@@ -1405,6 +1505,7 @@ class OperatorView:
             ("PLAY COUNTS", lambda: ">", None, lambda: self.open_page("plays")),
             ("RESET NVRAM", lambda: ">", None, lambda: self.open_page("nvram")),
             ("RESCAN GAMES", lambda: "", None, self.rescan),
+            ("GAME SLOTS", self.slots_text, self.change_slots, lambda: self.open_page("slots")),
             ("SINGLE GAME", self.single_text, None, lambda: self.open_page("single")),
             ("WI-FI", lambda: self.wifi_text, None, lambda: self.open_page("wifi")),
             ("REMOTE CONTROL", self.remote_text, self.toggle_remote, lambda: self.open_page("remote")),
@@ -1577,6 +1678,40 @@ class OperatorView:
             self.wifi_text = ">"
         self.k.need_redraw = True
 
+    def slot_paths(self):
+        return [self.cfg.get("slot_%d" % i, "").strip() for i in range(1, slot_count(self.cfg) + 1)]
+
+    def slots_text(self):
+        paths = self.slot_paths()
+        if not paths:
+            return "OFF"
+        n = sum(1 for p in paths if p)
+        return "%d" % len(paths) if n == len(paths) else "%d: %d SET" % (len(paths), n)
+
+    def change_slots(self, d):
+        self.cycle("game_slots", [0, 2, 4, 6], d)
+        if slot_count(self.cfg) and self.cfg.get("single_game", "").strip():
+            self.set("single_game", "")          # one or the other
+
+    def pick_slot(self, ref):
+        """Button 1 on the slots page: empty a slot, or put a game in / take it out."""
+        if not slot_count(self.cfg):
+            self.set("game_slots", "4")
+        if self.cfg.get("single_game", "").strip():
+            self.set("single_game", "")
+        paths = self.slot_paths()
+        if isinstance(ref, int):
+            if paths[ref - 1]:
+                self.set("slot_%d" % ref, "")
+        elif ref in paths:
+            self.set("slot_%d" % (paths.index(ref) + 1), "")
+        elif "" in paths:
+            i = paths.index("") + 1
+            self.set("slot_%d" % i, ref)
+            self.show_toast("IN SLOT %d" % i, 1)
+        else:
+            self.show_toast("ALL %d SLOTS ARE FULL\nTAKE ONE OUT FIRST" % len(paths), 2.5)
+
     def single_text(self):
         path = self.cfg.get("single_game", "").strip()
         if not path:
@@ -1741,6 +1876,16 @@ class OperatorView:
         elif page == "inputs":
             self.inputs = monitor_test.InputTest(k)
             log("operator menu: input test")
+        elif page == "slots":
+            paths = self.slot_paths()
+            games = sorted(k.all_games(), key=lambda g: g["label"].lower())
+            names = {g["path"]: g["label"].upper() for g in games}
+            self.lines = [("SLOT %d  %s" % (i, names.get(p) or os.path.splitext(os.path.basename(p))[0].upper()
+                                            or "-"), i) for i, p in enumerate(paths, 1)]
+            self.lines.append(("CHOOSE GAMES:", None))
+            self.lines += [("%s %s" % (paths.index(g["path"]) + 1 if g["path"] in paths else " ",
+                                       g["label"].upper()), g["path"]) for g in games]
+            self.sel = min(len(paths) + 1, len(self.lines) - 1)      # first game
         elif page == "single":
             cur = self.cfg.get("single_game", "").strip()
             games = sorted(k.all_games(), key=lambda g: g["label"].lower())
@@ -1835,9 +1980,19 @@ class OperatorView:
                         return
                 self.confirm = None
                 action()
+        elif self.page == "slots":
+            ref = self.lines[self.sel][1]
+            if ref is None:
+                return
+            sel, before = self.sel, slot_count(self.cfg)
+            self.pick_slot(ref)
+            self.open_page("slots")
+            self.sel = sel + slot_count(self.cfg) - before
         elif self.page == "single":
             text, path = self.lines[self.sel]
             self.set("single_game", path)
+            if path and slot_count(self.cfg):
+                self.set("game_slots", "0")
             sel = self.sel
             self.open_page("single")
             self.sel = sel
@@ -1885,7 +2040,7 @@ class OperatorView:
             return
         c.fill(0, 0, c.w, c.h, BG)
         title = {"main": "OPERATOR", "plays": "PLAYS", "nvram": "NVRAM", "log": "LOG",
-                 "genres": "GENRES", "single": "ONE GAME"}[self.page]
+                 "genres": "GENRES", "single": "ONE GAME", "slots": "SLOTS"}[self.page]
         c.text(8, 5, title, AMBER, BG, scale=2)
         tag = "UNLOCKED"
         c.text(c.w - 8 - len(tag) * 8, 10, tag, ACCENT, BG)
@@ -1940,7 +2095,7 @@ class OperatorView:
                     break
                 text, ref = self.lines[i]
                 y = self.LIST_Y + r * self.ROW_H
-                selected = i == self.sel and self.page in ("nvram", "genres", "single") and ref is not None
+                selected = i == self.sel and self.page in ("nvram", "genres", "single", "slots") and ref is not None
                 if self.page == "nvram" and i == self.sel and ref is not None and self.confirm == ref["path"]:
                     text = "PRESS 1 AGAIN TO RESET"
                 if selected:
@@ -1967,6 +2122,8 @@ class OperatorView:
             hint1, hint2 = "1:RESET THIS GAME", "2:BACK"
         elif self.page == "genres":
             hint1, hint2 = "1:SHOW/HIDE", "2:BACK"
+        elif self.page == "slots":
+            hint1, hint2 = "1:PUT IN/TAKE OUT  </>:PAGE", "2:BACK"
         elif self.page == "single":
             hint1, hint2 = "1:CHOOSE  </>:PAGE", "2:BACK"
         else:
@@ -2981,7 +3138,9 @@ class Kiosk:
         self.attract_shown = 0
         self.loading_logged = None
         self.attract_recent = []
-        self.single_fails = 0           # single game: failed starts in a row
+        self.single_fails = 0           # single game or slots: failed starts in a row
+        self.slot_step = False          # move to the next slot when the slot screen appears
+        self.play_uncounted = None      # a slot game nobody has touched yet
         self.volume = read_volume()     # (level 0-7, muted), shared by the operator menu and the remote
         self.remote = None              # remote.Remote while the web remote is on
         self.remote_error = None
@@ -3245,12 +3404,17 @@ class Kiosk:
         games = scan_games(self.cfg)
         log("%d games" % len(games))
         keep = self.view
-        self.view = LauncherView(self.cfg, games)
-        if keep:
+        self.view = self.make_view(games)
+        if isinstance(self.view, SlotView):
+            self.view.select_path(self.state.get("slot", ""))
+            if self.slot_step:
+                self.view.move(1)
+        elif keep:
             self.view.set_genre(keep.genre_idx)
             self.view.select_path(keep.current()["path"] if keep.current() else "")
         elif flag(self.cfg, "remember_last") and self.state.get("last"):
             self.view.select_path(self.state["last"])
+        self.slot_step = False
         if self.setup_step:
             self.update_setup_overlay()
         if self.state.get("pending_toast"):
@@ -3280,6 +3444,57 @@ class Kiosk:
                 return
             log("single game: starting %s" % g["label"])
             self.launch(g)
+
+    def slot_games(self, games):
+        """The games in the slots, in slot order; [] when slots are off or empty."""
+        if self.cfg.get("single_game", "").strip():
+            return []
+        by_path = {g["path"]: g for g in games}
+        out = []
+        for i in range(1, slot_count(self.cfg) + 1):
+            path = self.cfg.get("slot_%d" % i, "").strip()
+            if path in by_path:
+                out.append(by_path[path])
+            elif path and os.path.exists(path):      # hidden by a genre or YOKO/TATE filter
+                name = os.path.splitext(os.path.basename(path))[0]
+                out.append({"path": path, "label": name, "file": os.path.basename(path), "setname": "",
+                            "maker": "", "year": "", "genre": "", "vertical": False})
+            elif path:
+                log("slot %d: %s not found" % (i, path))
+        return out
+
+    def make_view(self, games):
+        """The slot screen if slots are on and filled, else the game list."""
+        slots = self.slot_games(games)
+        if slots and self.single_fails >= max(3, len(slots)):
+            log("slots: %d games in a row failed to start; showing the list" % self.single_fails)
+            self.single_fails = 0
+            slots = []
+        return SlotView(self.cfg, games, slots) if slots else LauncherView(self.cfg, games)
+
+    def slot_tick(self, now):
+        """Count down on the slot screen, then start the highlighted game."""
+        v = self.view
+        if not isinstance(v, SlotView):
+            return
+        wait = float(self.cfg["slot_start_s"])
+        if wait <= 0 or self.setup_step or not self.state["locked"]:
+            v.starts_in = None
+            return
+        if self.op_down_at:                 # OPERATOR held: don't start under it
+            self.last_activity = now
+        left = wait - (now - self.last_activity)
+        if left <= 0:
+            self.launch(v.current())
+            return
+        secs = int(left) + 1
+        if secs != v.starts_in:
+            v.starts_in = secs
+            self.need_redraw = True
+
+    def count_play(self, path):
+        plays = self.state.setdefault("plays", {})
+        plays[path] = plays.get(path, 0) + 1
 
     def single_game(self):
         """The game the cabinet is locked to (kiosk.ini single_game), or None."""
@@ -3377,8 +3592,14 @@ class Kiosk:
         self.view.overlay = "LOADING\n" + game["label"][:30]
         self.draw()
         self.state["last"] = game["path"]
-        plays = self.state.setdefault("plays", {})
-        plays[game["path"]] = plays.get(game["path"], 0) + 1
+        if isinstance(self.view, SlotView):
+            # Slot games start by themselves: a play counts once somebody plays.
+            self.play_uncounted = game["path"]
+            if game in self.view.games:
+                self.state["slot"] = game["path"]
+        else:
+            self.play_uncounted = None
+            self.count_play(game["path"])
         save_state(self.state)
         self.suppress = {(d.path, k) for d in self.devices.values() for k in d.pressed}
         # Keep the LOADING screen up (no console flash) until the core takes over.
@@ -3530,6 +3751,8 @@ class Kiosk:
 
     # -- attract mode -------------------------------------------------------------
     def attract_pool(self):
+        if isinstance(self.view, SlotView):
+            return list(self.view.games)
         games = self.view.all_games if self.view else scan_games(self.cfg)
         if self.cfg["attract_list"]:
             try:
@@ -3632,7 +3855,7 @@ class Kiosk:
     def rescan_games(self):
         games = scan_games(self.cfg, use_cache=False)
         keep = self.view
-        self.view = LauncherView(self.cfg, games)
+        self.view = self.make_view(games)
         if keep and keep.current():
             self.view.select_path(keep.current()["path"])
         log("rescan: %d games" % len(games))
@@ -3737,6 +3960,7 @@ class Kiosk:
             "credits": len(self.state.get("coins", [])), "max_credits": int(self.cfg["max_credits"]),
             "volume": {"level": self.volume[0], "muted": bool(self.volume[1])},
             "single_game": single["label"] if single else "",
+            "slots": len(self.view.games) if isinstance(self.view, SlotView) else 0,
             "games_tag": self.remote.games_etag,
         }
 
@@ -3790,7 +4014,10 @@ class Kiosk:
             return False, "The cabinet is busy"
         if action == "quit":
             if self.mode == S_GAME:
+                self.slot_step = True
                 self.exit_game("remote control")
+                if isinstance(self.view, SlotView):
+                    return True, "On to the next game"
                 return True, ("Restarting the game (single game)" if self.cfg.get("single_game", "").strip()
                               else "Back to the game list")
             if self.mode == S_ATTRACT:
@@ -4184,6 +4411,7 @@ class Kiosk:
                 if v == 1:
                     self.menu_down_at = now
                     if hold <= 0 and now - self.game_started >= float(self.cfg["exit_grace_s"]):
+                        self.slot_step = True
                         self.exit_game()
                 elif v == 0:
                     self.menu_down_at = None
@@ -4191,6 +4419,10 @@ class Kiosk:
 
             if self.mode == S_GAME and self.is_activity(dev, t, c, v):
                 self.game_last_input = now
+                if self.play_uncounted and t == EV_KEY:
+                    self.count_play(self.play_uncounted)
+                    self.play_uncounted = None
+                    save_state(self.state)
 
             if self.mode in (S_GAME, S_UNLOCKED):
                 if t == EV_KEY and v == 0 and (dev.path, c) in self.suppress:
@@ -4280,7 +4512,10 @@ class Kiosk:
             self.view.close_picker()
             self.need_redraw = True
             return
-        if c in self.launch_buttons:
+        if isinstance(self.view, SlotView) and self.is_menu_btn(dev, c):
+            self.view.move(1)
+            self.need_redraw = True
+        elif c in self.launch_buttons:
             g = self.view.current()
             if g:
                 self.launch(g)
@@ -4418,8 +4653,9 @@ class Kiosk:
             elif (now - self.game_started > float(self.cfg["launch_timeout_s"])
                     and not self.still_loading(now, self.game_started, self.current_game)):
                 log("game did not start")
-                if self.single_game():
+                if self.single_game() or slot_count(self.cfg):
                     self.single_fails += 1
+                    self.slot_step = True
                 self.state["pending_toast"] = "COULD NOT START\nTHAT GAME"
                 self.back_to_launcher_now()
             return
@@ -4540,6 +4776,7 @@ class Kiosk:
                     and now - self.menu_down_at >= hold
                     and now - self.game_started >= float(self.cfg["exit_grace_s"])):
                 self.menu_down_at = None
+                self.slot_step = True
                 self.exit_game()
 
             # The controller with the MENU/OPERATOR button is held by the MiSTer
@@ -4568,7 +4805,10 @@ class Kiosk:
             if (self.mode == S_GAME and idle_exit > 0 and self.state["locked"]
                     and not self.cfg.get("single_game", "").strip()
                     and now - self.game_last_input >= idle_exit):
-                self.state["pending_toast"] = "GAME ENDED\nNO INPUT"
+                if isinstance(self.view, SlotView):
+                    self.slot_step = True            # nobody playing: show the next game
+                else:
+                    self.state["pending_toast"] = "GAME ENDED\nNO INPUT"
                 self.exit_game("no input for %d s" % idle_exit)
 
             if self.mode == S_OPERATOR:
@@ -4605,8 +4845,9 @@ class Kiosk:
                 if now - self.last_fb_check > 1.0:
                     self.last_fb_check = now
                     self.check_fb_mode()
+                self.slot_tick(now)
                 idle = float(self.cfg["attract_idle_s"])
-                if (idle > 0 and not self.setup_step and self.state["locked"]
+                if (self.mode == S_LAUNCHER and idle > 0 and not self.setup_step and self.state["locked"]
                         and not self.state.get("coins")
                         and now - self.last_activity >= idle):
                     self.start_attract()

@@ -37,6 +37,7 @@ FIGURES = {
     "4.5 Monitor and input tests": ("tests.png", "Input test, colour bars and the linearity pattern.", 100),
     "4.7 Controller setup": ("controls.png", "Controller setup part-way through, and the single-game page.", 96),
     "4.8 Wi-Fi": ("wifi.png", "Choosing a network and typing its password with the stick.", 96),
+    "4.10 Game slots": ("slots.png", "The slot screen, and choosing the games in the operator menu.", 96),
     "4.9 Remote control": ("remote.png", "The remote on a phone, and the cabinet's Remote control page with its QR code.", 100),
 }
 
@@ -90,7 +91,7 @@ QUICK_REF = """
       <div><b>Save NVRAM</b><br>settings and high scores</div>
       <div><b>Screen, Theme</b><br>YOKO/TATE; colours</div>
       <div><b>Show games, Genres</b><br>which games are listed</div>
-      <div><b>Single game</b><br>lock to one game</div>
+      <div><b>Game slots, Single</b><br>only 2, 4, 6 or 1 games</div>
       <div><b>Controller setup</b><br>stick, 1&ndash;6, Start, Coin</div>
       <div><b>Wi-Fi</b><br>connect to a network</div>
       <div><b>Remote control</b><br>run it from a phone</div>

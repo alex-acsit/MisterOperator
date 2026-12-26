@@ -1,6 +1,6 @@
 # MisterOperator manual
 
-Version 2.6.1. MisterOperator turns a MiSTer FPGA into a locked-down, arcade-only cabinet:
+Version 2.7. MisterOperator turns a MiSTer FPGA into a locked-down, arcade-only cabinet:
 players see a game list and one MENU button that always brings them back to it, and the
 operator gets a hidden OPERATOR button that opens a service menu in the same look.
 
@@ -211,6 +211,7 @@ Every change is saved to `kiosk.ini` at once and keeps its comments.
 | **Play counts** | How many times each game has been played from the list, most played first. |
 | **Reset NVRAM** | Lists the games with saved NVRAM. Button 1 twice wipes that game's settings and high scores. |
 | **Rescan games** | Re-reads the arcade folder (after adding or removing games). |
+| **Game slots** | Runs just 2, 4 or 6 games, with MENU switching between them (see [4.10](#410-game-slots)). Left/right sets how many, or OFF; Button 1 chooses the games. |
 | **Single game** | Locks the cabinet to one game (see [4.6](#46-single-game-mode)). Shows OFF or the game. |
 | **Controller setup** | Sets up a controller, one press per control (see [4.7](#47-controller-setup)). |
 | **Wi-Fi** | Connects to a Wi-Fi network, password typed with the stick (see [4.8](#48-wi-fi)). Shows the current network, NOT CONNECTED or NO ADAPTER. |
@@ -368,6 +369,37 @@ page, Button 1 twice makes a **new PIN** and signs every phone out; Button 4 tur
 remote off. To choose the PIN yourself, set `remote_pin` in `kiosk.ini` (4 to 8 digits).
 The page uses plain HTTP, like most home and bar gear, so don't make it reachable from the
 internet (no port forwarding).
+
+### 4.10 Game slots
+
+Turns the cabinet into a multi-slot machine: players get just the 2, 4 or 6 games you
+choose, and MENU switches between them.
+
+**Setting it up:** on **Game slots**, press left or right for 2, 4 or 6. Press Button 1 to
+choose the games: Button 1 on a game puts it in the next free slot, and Button 1 again
+takes it out (or press it on the slot itself, at the top). Left/right pages through the
+list. Then **Back to games**.
+
+**For players:** MENU in a game shows the slot screen with the next game highlighted. It
+starts by itself after 4 seconds.
+
+- MENU again moves on to the next game; after the last one it goes back to the first.
+- Button 1 or Start starts the highlighted game at once. The stick also moves, and
+  Buttons 2 and 3 go to the next and previous game.
+- Coins put in on the slot screen are held and go into the game, as on the game list.
+  Credits already inside a game are lost when it's switched.
+
+**Good to know:**
+
+- After a power cut the cabinet comes back on the last slot used.
+- A game nobody has touched for the **Idle game quit** time moves on to the next slot, so
+  an idle cabinet shows off all its games. Set it to Never to stay on one game.
+- A play is counted in **Play counts** when somebody presses a button, not each time a slot
+  game starts by itself.
+- A game that won't start is skipped. If none of them start, the game list shows instead.
+- Slots and **Single game** can't both be on: choosing one turns the other off.
+- `slot_start_s` in `kiosk.ini` changes the 4 seconds. With `0` the slot screen waits for a
+  button, and attract mode shows demos of the slot games.
 
 ## 5. Features in detail
 
@@ -593,6 +625,9 @@ starting with `;` are comments, and so is anything after a `;` on a line. Restar
 | `remote_port` | `8080` | Port of the remote-control page |
 | `remote_pin` | blank | PIN for the remote, 4 to 8 digits; blank = the kiosk makes one up |
 | `wifi_country` | blank | Country code (`AU`, `US` ...) for `wpa_supplicant.conf` if it has none |
+| `game_slots` | `0` | Number of game slots, 2 to 6 (`0` = off) |
+| `slot_1` ... `slot_6` | blank | The game in each slot (path of an `.mra`/`.mgl`) |
+| `slot_start_s` | `4` | Seconds before the highlighted slot game starts (`0` = wait for a button) |
 | `single_game` | blank | Lock the cabinet to this game (path of an `.mra`/`.mgl`) |
 | `dir_keys` | blank | Extra keys that move the list, e.g. `KEY_R:up` (set by **Controller setup**) |
 | `theme` | `green` | `phosphor`, `classic`; plus `color_<name> = #RRGGBB` |
@@ -780,6 +815,7 @@ Everything is written to `/tmp/arcadekiosk.log` (also readable in **View log**).
 
 | Version | Date | Changes |
 |---|---|---|
+| 2.7 | 2026-12-26 | **Game slots**: choose 2, 4 or 6 games and switch between them with MENU, like a multi-slot arcade board. |
 | 2.6.1 | 2026-12-10 | Defender and other Williams games keep their high scores: the kiosk build lets the core see the MiSTer menu open for an instant before saving (patch 0009). Their operator switches **Advance** and **Auto Up** are no longer put on panel button 6, where players could open the game's test mode (`drop_buttons`; older installs updated once). |
 | 2.6 | 2026-12-07 | **Remote control**: a web page for a phone on the same network (now playing, quit, credits, volume, choose and start a game, lock/unlock, demo, rescan, reboot), with a PIN and a QR code to scan in the operator menu. |
 | 2.5.2 | 2026-11-15 | Printable manual (`MisterOperator_Manual.pdf`, also in the release zip), new logo, and Ope-chan the mascot. |
