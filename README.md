@@ -75,6 +75,12 @@ the MiSTer besides the kiosk · **[Manual](MANUAL.md)** ·
   <img src="docs/remote.png" width="90%" alt="The remote-control page on a phone, and the cabinet's Remote control page with its QR code">
 </p>
 
+## MisterOperator Manager (Windows and Linux)
+
+A program for your PC that sets up SD cards, prepares game files and pictures, changes settings, and controls cabinets
+over the network. **[Download](https://github.com/alex-acsit/MisterOperator/releases/tag/manager-v1.0)** ·
+**[About it](manager/README.md)**
+
 ## Install
 
 1. **Get the files onto the SD card**, either:
