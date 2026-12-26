@@ -14,7 +14,7 @@ the MiSTer is reachable while the cabinet is locked.
 
 ![The game list on a landscape (YOKO) and a vertical (TATE) monitor](docs/screens.png)
 
-**Version 2.7** · for 15 kHz CRTs and HDMI · USB arcade encoders · nothing to install on
+**Version 2.8** · for 15 kHz CRTs and HDMI · USB arcade encoders · nothing to install on
 the MiSTer besides the kiosk · **[Manual](MANUAL.md)** ·
 **[Printable manual (PDF)](docs/MisterOperator_Manual.pdf)** ·
 **[Player instruction panel, 500 × 75 mm (PDF)](docs/MisterOperator_Instruction_Panel_500x75_bleed.pdf)**
@@ -40,7 +40,7 @@ the MiSTer besides the kiosk · **[Manual](MANUAL.md)** ·
 - **Remote control from a phone**: see what's playing, quit it, add credits, change the volume
   and start any game from a web page on the same network (PIN-protected, QR code to scan)
 - **Game slots**: pick 2, 4 or 6 games and switch between them with MENU, like a multi-slot
-  arcade board
+  arcade board, either from a slot screen or straight into the next game
 - **Single-game mode**: lock the cabinet to one game from power-on until OPERATOR is held
 - **Attract mode** plays demos when the cabinet is idle; **idle games quit** by themselves
 - Game settings and high scores (NVRAM) are saved on every quit, so no CMOS errors on games

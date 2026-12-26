@@ -1,6 +1,6 @@
 # MisterOperator manual
 
-Version 2.7. MisterOperator turns a MiSTer FPGA into a locked-down, arcade-only cabinet:
+Version 2.8. MisterOperator turns a MiSTer FPGA into a locked-down, arcade-only cabinet:
 players see a game list and one MENU button that always brings them back to it, and the
 operator gets a hidden OPERATOR button that opens a service menu in the same look.
 
@@ -212,6 +212,7 @@ Every change is saved to `kiosk.ini` at once and keeps its comments.
 | **Reset NVRAM** | Lists the games with saved NVRAM. Button 1 twice wipes that game's settings and high scores. |
 | **Rescan games** | Re-reads the arcade folder (after adding or removing games). |
 | **Game slots** | Runs just 2, 4 or 6 games, with MENU switching between them (see [4.10](#410-game-slots)). Left/right sets how many, or OFF; Button 1 chooses the games. |
+| **Slot switch** | Screen or Direct: whether MENU shows the slot screen or goes straight into the next slot game (see [4.10](#410-game-slots)). |
 | **Single game** | Locks the cabinet to one game (see [4.6](#46-single-game-mode)). Shows OFF or the game. |
 | **Controller setup** | Sets up a controller, one press per control (see [4.7](#47-controller-setup)). |
 | **Wi-Fi** | Connects to a Wi-Fi network, password typed with the stick (see [4.8](#48-wi-fi)). Shows the current network, NOT CONNECTED or NO ADAPTER. |
@@ -388,6 +389,20 @@ starts by itself after 4 seconds.
   Buttons 2 and 3 go to the next and previous game.
 - Coins put in on the slot screen are held and go into the game, as on the game list.
   Credits already inside a game are lost when it's switched.
+
+**Faster switching.** Two things cut the wait between slot games:
+
+- **Slot switch: Direct** (operator menu). MENU goes straight into the next game, without
+  loading the slot screen in between. To skip a game, press MENU again once it's running;
+  a press while it's still loading is remembered. The slot screen still shows briefly at
+  power-on, after the operator menu, and if a game won't start.
+- **Games kept in memory** (always on, in both modes). Once the first game is up, the kiosk
+  reads the other slot games' files into the MiSTer's memory in the background, so they
+  don't have to come off the SD card. It makes the most difference to big games. If the
+  games don't all fit, the ones that don't load as before. `slot_preload = 0` turns it off.
+
+A game always starts from its beginning: the MiSTer can only hold one game at a time.
+**View log** shows how long each switch took ("slot switch took ...").
 
 **Good to know:**
 
@@ -628,6 +643,8 @@ starting with `;` are comments, and so is anything after a `;` on a line. Restar
 | `game_slots` | `0` | Number of game slots, 2 to 6 (`0` = off) |
 | `slot_1` ... `slot_6` | blank | The game in each slot (path of an `.mra`/`.mgl`) |
 | `slot_start_s` | `4` | Seconds before the highlighted slot game starts (`0` = wait for a button) |
+| `slot_switch` | `screen` | `direct` = MENU goes straight into the next slot game |
+| `slot_preload` | `1` | Keep the slot games' files in memory (`0` = don't) |
 | `single_game` | blank | Lock the cabinet to this game (path of an `.mra`/`.mgl`) |
 | `dir_keys` | blank | Extra keys that move the list, e.g. `KEY_R:up` (set by **Controller setup**) |
 | `theme` | `green` | `phosphor`, `classic`; plus `color_<name> = #RRGGBB` |
@@ -738,7 +755,7 @@ Over SSH (`root` / `1` by default), `python3 /media/fat/arcade_kiosk/arcadekiosk
 
 | Path | |
 |---|---|
-| `arcade_kiosk/arcadekiosk.py`, `font8x8.py`, `monitor_test.py`, `wifi.py`, `remote.py` | The kiosk (`monitor_test.py`: test patterns, input test; `wifi.py`: Wi-Fi setup; `remote.py`: web remote) |
+| `arcade_kiosk/arcadekiosk.py`, `font8x8.py`, `monitor_test.py`, `wifi.py`, `remote.py`, `preload.py` | The kiosk (`monitor_test.py`: test patterns, input test; `wifi.py`: Wi-Fi setup; `remote.py`: web remote; `preload.py`: keeps slot games in memory) |
 | `arcade_kiosk/remote/` | The remote-control page (`index.html`) and its icons |
 | `arcade_kiosk/kiosk.ini` | Settings |
 | `arcade_kiosk/state.json` | Lock state, credits, play counts, last game played |
@@ -815,6 +832,7 @@ Everything is written to `/tmp/arcadekiosk.log` (also readable in **View log**).
 
 | Version | Date | Changes |
 |---|---|---|
+| 2.8 | 2026-12-26 | Faster slot switching: **Slot switch: Direct** goes straight into the next game, and the slot games' files are kept in memory. |
 | 2.7 | 2026-12-26 | **Game slots**: choose 2, 4 or 6 games and switch between them with MENU, like a multi-slot arcade board. |
 | 2.6.1 | 2026-12-10 | Defender and other Williams games keep their high scores: the kiosk build lets the core see the MiSTer menu open for an instant before saving (patch 0009). Their operator switches **Advance** and **Auto Up** are no longer put on panel button 6, where players could open the game's test mode (`drop_buttons`; older installs updated once). |
 | 2.6 | 2026-12-07 | **Remote control**: a web page for a phone on the same network (now playing, quit, credits, volume, choose and start a game, lock/unlock, demo, rescan, reboot), with a PIN and a QR code to scan in the operator menu. |

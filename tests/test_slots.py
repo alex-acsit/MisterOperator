@@ -119,6 +119,65 @@ ok, msg = k.remote_action("quit", {}); check(not ok, "phone: nothing to quit on 
 later(5); newcore("c"); poll(); ok, msg = k.remote_action("quit", {}); newcore("MENU"); poll()
 check(ok and k.view.sel == 3, "phone's Next game goes to the next slot")
 
+# ---- SLOT SWITCH: DIRECT
+k.set_locked(False); poll()
+i = [it[0] for it in k.opview.items()].index("SLOT SWITCH")
+check(k.opview.items()[i][1]() == "SCREEN", "SLOT SWITCH starts as SCREEN")
+k.opview.sel = i; k.opview.move("x", 1)
+check(K.load_config()["slot_switch"] == "direct" and k.opview.items()[i][1]() == "DIRECT", "changed to DIRECT")
+k.state["slot"] = paths[0]; k.set_locked(True); poll()
+later(1.1); check(k.mode == "game" and cmds[-1] == "load_core " + paths[0], "direct: first game starts after 1 s")
+press(MENU); check(k.slot_pending and cmds[-1] == "load_core " + paths[0], "MENU while it loads: remembered")
+newcore("a"); cmds.clear(); poll(1)
+check(cmds == ["load_core " + paths[1]] and k.mode == "game", "and done once it's up, straight to slot 2")
+poll(); check(not k.game_seen_core, "the old game's core isn't taken for the new one")
+newcore("a"); poll(); check(k.game_seen_core, "new core up (even with the same name)")
+k.bank_coin(d, 0x128); k.coin_queue = [tuple(c) for c in k.state["coins"]]; k.state["coins"] = []
+cmds.clear(); press(MENU)
+check(cmds == ["load_core " + paths[2]] and "menu.rbf" not in " ".join(cmds), "MENU: straight to slot 3, no menu core")
+check(len(k.coin_queue) == 1, "a credit the last game never got goes along"); k.coin_queue = []
+check("slot switch took" in open(K.LOG_PATH).read(), "load time logged")
+cmds.clear(); k.game_started -= 6; poll()
+check(cmds == ["load_core " + paths[2]], "request lost: asked again, once")
+k.game_started -= 60; k.cfg["launch_timeout_s"] = "12"; poll(1)
+check(k.mode == K.S_RETURNING and "menu.rbf" in cmds[-1], "still nothing: back by the slot screen")
+newcore("MENU"); poll(); check(k.view.sel == 3, "on the slot after the one that failed")
+later(1.5); check(k.mode == "launcher", "after a failure the full countdown runs")
+later(5); newcore("d"); poll(); cmds.clear(); k.next_slot("no input for 60 s")
+check(cmds == ["load_core " + paths[0]], "idle: straight on, last slot back to the first")
+newcore("a"); poll(); ok, msg = k.remote_action("quit", {}); check(ok and cmds[-1] == "load_core " + paths[1], "phone's Next game too")
+newcore("b"); poll(); k.set_locked(False); newcore("MENU"); poll(); check(k.mode == "operator", "OPERATOR still gets out")
+k.cfg["slot_switch"] = "screen"; k.set_locked(True); poll()
+
+# ---- keeping the files in memory
+P = K.preload
+M = T + "/media"; P.MEDIA, P.FAT = M, M + "/fat"
+def put(path, n=10):
+    os.makedirs(os.path.dirname(path), exist_ok=True); open(path, "wb").write(b"x" * n); return path
+def text(path, t):
+    os.makedirs(os.path.dirname(path), exist_ok=True); open(path, "w").write(t); return path
+A = M + "/fat/_Arcade"
+old = put(A + "/cores/Galaga_20230101.rbf"); new = put(A + "/cores/Arcade-Galaga_20220101.rbf"); new = put(A + "/cores/Galaga_20240101.rbf", 20)
+put(A + "/cores/GalagaX_20990101.rbf")
+z1 = put(M + "/fat/games/mame/galaga.zip", 30); z2 = put(M + "/usb0/games/mame/namco51.zip", 40); hb = put(M + "/fat/games/hbmame/hb.zip")
+mra = text(A + "/_Shooters/Galaga.mra", '''<misterromdescription><rbf>galaga</rbf><!-- <rom zip="no.zip"/> -->
+<rom index="0" zip="galaga.zip|gallag.zip"><part name="a"/><part zip="namco51.zip" name="b"/></rom><rom index="3" zip="/hbmame/hb.zip"/></misterromdescription>''')
+check(P.game_files(mra) == [new, z1, z2, hb], ".mra: newest core, and its zips wherever they are")
+neo = put(A + "/cores/NeoGeo_20240101.rbf"); rom = put(M + "/fat/games/NeoGeo/mslug.neo"); inzip = put(M + "/fat/games/NeoGeo/all.zip")
+def mgl(p): return text(A + "/t.mgl", '<mistergamedescription><rbf>_Arcade/cores/NeoGeo</rbf><file delay="1" type="f" index="1" path="%s"/></mistergamedescription>' % p)
+check(P.game_files(mgl("mslug.neo")) == [neo, rom], ".mgl: core and ROM")
+check(P.game_files(mgl("../../../../games/NeoGeo/mslug.neo")) == [neo, rom], ".mgl with a ../ path")
+check(P.game_files(mgl("all.zip/mslug.neo")) == [neo, inzip], ".mgl with a ROM in a zip")
+check(P.game_files(mgl("gone.neo")) == [neo] and P.game_files("/nowhere.mra") == [], "missing files are left out")
+two = [mra, mgl("mslug.neo")]
+check(P.warm(two, memory=P.RESERVE + 1000) == (2, 20 + 30 + 40 + 10 + 20, 0), "both games read")
+check(P.warm(two, memory=P.RESERVE + 50)[::2] == (1, 1), "a game that doesn't fit is left out, smaller ones still go in")
+waits = iter([True, True, False]); slept = []
+P.time.sleep = lambda s: slept.append(s) or None
+P.warm([mra], busy=lambda: next(waits, False), memory=P.RESERVE + 1000); check(len(slept) == 2, "waits while a game is loading")
+k.preload_thread and k.preload_thread.join(5); check("games in memory" in open(K.LOG_PATH).read(), "the kiosk preloads by itself")
+k.preload_thread = None; k.cfg["slot_preload"] = "0"; k.preload_slots(); check(k.preload_thread is None, "slot_preload = 0 turns it off")
+
 # ---- layouts
 games = k.view.all_games
 more = paths + [g["path"] for g in games if g["path"] not in paths]

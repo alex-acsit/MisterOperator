@@ -69,8 +69,9 @@ from font8x8 import FONT  # noqa: E402
 import monitor_test  # noqa: E402
 import wifi  # noqa: E402
 import remote  # noqa: E402
+import preload  # noqa: E402
 
-VERSION = "2.7"
+VERSION = "2.8"
 
 CONFIG_PATH = os.path.join(HERE, "kiosk.ini")
 STATE_PATH = os.path.join(HERE, "state.json")
@@ -317,6 +318,8 @@ DEFAULTS = {
     "game_slots": "0",
     "slot_1": "", "slot_2": "", "slot_3": "", "slot_4": "", "slot_5": "", "slot_6": "",
     "slot_start_s": "4",
+    "slot_switch": "screen",
+    "slot_preload": "1",
     "wifi_country": "",
     "remote": "0",
     "remote_port": "8080",
@@ -1117,6 +1120,11 @@ def slot_count(cfg):
     return min(n, MAX_SLOTS) if n >= 2 else 0
 
 
+def slot_direct(cfg):
+    """slot_switch = direct: MENU starts the next game without the slot screen."""
+    return cfg.get("slot_switch", "").strip().lower() == "direct"
+
+
 class SlotView(LauncherView):
     """The slot screen: 2 to 6 games, like a multi-slot arcade board. MENU moves
     to the next game, which starts by itself after slot_start_s seconds."""
@@ -1506,6 +1514,8 @@ class OperatorView:
             ("RESET NVRAM", lambda: ">", None, lambda: self.open_page("nvram")),
             ("RESCAN GAMES", lambda: "", None, self.rescan),
             ("GAME SLOTS", self.slots_text, self.change_slots, lambda: self.open_page("slots")),
+            ("SLOT SWITCH", lambda: "DIRECT" if slot_direct(self.cfg) else "SCREEN",
+             lambda d: self.cycle("slot_switch", ["screen", "direct"], d), None),
             ("SINGLE GAME", self.single_text, None, lambda: self.open_page("single")),
             ("WI-FI", lambda: self.wifi_text, None, lambda: self.open_page("wifi")),
             ("REMOTE CONTROL", self.remote_text, self.toggle_remote, lambda: self.open_page("remote")),
@@ -3141,6 +3151,13 @@ class Kiosk:
         self.single_fails = 0           # single game or slots: failed starts in a row
         self.slot_step = False          # move to the next slot when the slot screen appears
         self.play_uncounted = None      # a slot game nobody has touched yet
+        self.launch_stamp = None        # core stamp of the game a direct switch replaces
+        self.switch_retried = False
+        self.slot_pending = False       # MENU pressed while a slot game was still loading
+        self.switch_at = None           # when the last slot switch began, and how long
+        self.switch_spent = None        # it took to get to starting the next game
+        self.preload_thread = None
+        self.preload_logged = None
         self.volume = read_volume()     # (level 0-7, muted), shared by the operator menu and the remote
         self.remote = None              # remote.Remote while the web remote is on
         self.remote_error = None
@@ -3409,12 +3426,15 @@ class Kiosk:
             self.view.select_path(self.state.get("slot", ""))
             if self.slot_step:
                 self.view.move(1)
+            self.switch_spent = time.monotonic() - self.switch_at if self.switch_at else None
+            self.preload_slots()
         elif keep:
             self.view.set_genre(keep.genre_idx)
             self.view.select_path(keep.current()["path"] if keep.current() else "")
         elif flag(self.cfg, "remember_last") and self.state.get("last"):
             self.view.select_path(self.state["last"])
-        self.slot_step = False
+        self.slot_step = self.slot_pending = False
+        self.switch_at = None
         if self.setup_step:
             self.update_setup_overlay()
         if self.state.get("pending_toast"):
@@ -3472,6 +3492,79 @@ class Kiosk:
             slots = []
         return SlotView(self.cfg, games, slots) if slots else LauncherView(self.cfg, games)
 
+    def next_slot(self, reason="menu button"):
+        """Leave this game for the next slot: straight into it, or by the slot
+        screen. With slots off, this is the way back to the game list."""
+        now = time.monotonic()
+        slots = self.view.games if isinstance(self.view, SlotView) else []
+        self.switch_at = now if slots else None
+        if len(slots) < 2 or not slot_direct(self.cfg):
+            self.slot_step = True
+            self.exit_game(reason)
+            return
+        if not self.game_seen_core or not mister_ready():
+            # Still loading: the MiSTer isn't listening yet. poll_core does it then.
+            self.slot_pending = True
+            return
+        paths = [g["path"] for g in slots]
+        cur = self.state.get("slot")
+        game = slots[(paths.index(cur) + 1) % len(slots)] if cur in paths else slots[0]
+        log("%s: straight to the next slot" % reason)
+        self.release_virtual_keys()
+        self.save_nvram()
+        self.return_coins()                  # credits this game never got go to the next
+        self.switch_spent = time.monotonic() - now
+        self.launch(game, over=core_stamp())
+
+    def poll_direct(self, now):
+        """After a direct switch, until the new core is up: the old game still runs."""
+        waited = now - self.game_started
+        if (waited > 5 and not self.switch_retried and mister_ready()
+                and not main_loading(self.current_game["path"])):
+            log("%s hasn't started loading; asking again" % self.current_game["label"])
+            self.switch_retried = True
+            mister_cmd("load_core %s" % self.current_game["path"])
+        elif (waited > float(self.cfg["launch_timeout_s"])
+                and not self.still_loading(now, self.game_started, self.current_game)):
+            log("game did not start; going by the slot screen")
+            self.single_fails += 1
+            self.slot_step = True
+            self.state["pending_toast"] = "COULD NOT START\nTHAT GAME"
+            self.current_game = None
+            self.launch_stamp = None
+            self.go_menu()
+
+    def preload_slots(self):
+        """Keep the slot games' files in memory, so switching doesn't wait for the
+        SD card. Runs in the background; files already in memory cost nothing."""
+        if (not isinstance(self.view, SlotView) or not flag(self.cfg, "slot_preload")
+                or (self.preload_thread and self.preload_thread.is_alive())):
+            return
+        paths = [g["path"] for g in self.view.games]
+        cur = self.state.get("slot")
+        if cur in paths:                     # the next game first, this one last
+            i = paths.index(cur) + 1
+            paths = paths[i:] + paths[:i]
+
+        def work():
+            try:
+                os.nice(10)                  # this thread only
+            except OSError:
+                pass
+            try:
+                began = time.monotonic()
+                done, size, skipped = preload.warm(
+                    paths, busy=lambda: self.mode == S_GAME and not self.game_seen_core)
+                if self.preload_logged != (sorted(paths), done):
+                    self.preload_logged = (sorted(paths), done)
+                    log("slots: %d games in memory (%.1f MB, read in %.1f s)%s" % (
+                        done, size / 1048576.0, time.monotonic() - began,
+                        "; %d too big to fit" % skipped if skipped else ""))
+            except Exception as e:           # only ever a speed-up
+                log("slots: could not preload: %r" % e)
+        self.preload_thread = threading.Thread(target=work, daemon=True)
+        self.preload_thread.start()
+
     def slot_tick(self, now):
         """Count down on the slot screen, then start the highlighted game."""
         v = self.view
@@ -3481,6 +3574,8 @@ class Kiosk:
         if wait <= 0 or self.setup_step or not self.state["locked"]:
             v.starts_in = None
             return
+        if slot_direct(self.cfg) and not self.single_fails:
+            wait = min(wait, 1.0)           # direct: no time spent choosing
         if self.op_down_at:                 # OPERATOR held: don't start under it
             self.last_activity = now
         left = wait - (now - self.last_activity)
@@ -3581,8 +3676,11 @@ class Kiosk:
         self.coin_down = (dev, code)
         self.coin_next = now + 0.15                 # hold it like a real coin switch
 
-    def launch(self, game):
+    def launch(self, game, over=None):
+        """Start a game. over: the stamp of the core that's still running when one
+        game replaces another directly, to tell the new core from the old."""
         log("launching %s" % game["path"])
+        self.launch_stamp, self.switch_retried, self.slot_pending = over, False, False
         if game.get("nvram"):
             info = mra_nvram_info(game["path"])
             if info:
@@ -3642,6 +3740,11 @@ class Kiosk:
     def game_core_up(self, now):
         """The game's core has started (all its ROMs are in)."""
         log("game running after %.1f s" % (now - self.game_started))
+        if self.switch_spent is not None:
+            log("slot switch took %.1f s of loading (%s)" % (
+                self.switch_spent + now - self.game_started, "direct" if self.launch_stamp else "slot screen"))
+            self.switch_spent = None
+        self.preload_slots()
         # Held credits go in once the game itself has had time to boot, counted
         # from here rather than from the launch, so a slow load doesn't eat it.
         if self.coin_queue:
@@ -4014,8 +4117,7 @@ class Kiosk:
             return False, "The cabinet is busy"
         if action == "quit":
             if self.mode == S_GAME:
-                self.slot_step = True
-                self.exit_game("remote control")
+                self.next_slot("remote control")
                 if isinstance(self.view, SlotView):
                     return True, "On to the next game"
                 return True, ("Restarting the game (single game)" if self.cfg.get("single_game", "").strip()
@@ -4411,8 +4513,7 @@ class Kiosk:
                 if v == 1:
                     self.menu_down_at = now
                     if hold <= 0 and now - self.game_started >= float(self.cfg["exit_grace_s"]):
-                        self.slot_step = True
-                        self.exit_game()
+                        self.next_slot()
                 elif v == 0:
                     self.menu_down_at = None
                 continue
@@ -4642,11 +4743,16 @@ class Kiosk:
             return
 
         if self.mode == S_GAME:
-            if not is_menu and name:
+            if self.launch_stamp is not None and not self.game_seen_core and core_stamp() == self.launch_stamp:
+                self.poll_direct(now)
+            elif not is_menu and name:
                 if not self.game_seen_core:
                     self.single_fails = 0
+                    self.game_seen_core = True
                     self.game_core_up(now)
-                self.game_seen_core = True
+                if self.slot_pending and mister_ready():
+                    self.slot_pending = False
+                    self.next_slot("menu button (pressed while loading)")
             elif is_menu and self.game_seen_core:
                 log("game ended without the menu button; back to launcher")
                 self.back_to_launcher_now()
@@ -4776,8 +4882,7 @@ class Kiosk:
                     and now - self.menu_down_at >= hold
                     and now - self.game_started >= float(self.cfg["exit_grace_s"])):
                 self.menu_down_at = None
-                self.slot_step = True
-                self.exit_game()
+                self.next_slot()
 
             # The controller with the MENU/OPERATOR button is held by the MiSTer
             # (e.g. it was unplugged and replugged mid-game), so neither button can
@@ -4805,11 +4910,9 @@ class Kiosk:
             if (self.mode == S_GAME and idle_exit > 0 and self.state["locked"]
                     and not self.cfg.get("single_game", "").strip()
                     and now - self.game_last_input >= idle_exit):
-                if isinstance(self.view, SlotView):
-                    self.slot_step = True            # nobody playing: show the next game
-                else:
+                if not isinstance(self.view, SlotView):
                     self.state["pending_toast"] = "GAME ENDED\nNO INPUT"
-                self.exit_game("no input for %d s" % idle_exit)
+                self.next_slot("no input for %d s" % idle_exit)
 
             if self.mode == S_OPERATOR:
                 self.tick_repeat(now)
